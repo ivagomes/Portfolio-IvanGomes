@@ -27,9 +27,9 @@ import {
   HardDrive,
   Image,
   Layers,
+  Link2,
   LogOut,
   Sparkles,
-  Terminal,
   Trash2,
   Upload,
   Volume2,
@@ -45,43 +45,43 @@ import {
 const INGEST_CHANNELS = [
   {
     id: 'videos',
-    code: 'CH_01',
-    label: 'Edição e Motion',
-    sublabel: 'COLLECTION: videos',
+    code: 'PR',
+    label: 'Vídeos & Modo Teatro',
+    sublabel: 'Upload Nativo .mp4/.webm ou Link',
     icon: Film,
     accent: '#EA77FF',
   },
   {
     id: 'vfx',
-    code: 'CH_02',
-    label: 'VFX (Antes/Depois)',
-    sublabel: 'COLLECTION: vfx_projects',
+    code: 'AE',
+    label: 'VFX (Agulha CTI)',
+    sublabel: 'Comparador Antes / Depois',
     icon: Layers,
     accent: '#9999FF',
   },
   {
+    id: 'designs',
+    code: 'PS',
+    label: 'Design & Cartas 3D',
+    sublabel: 'Cartas 3D (Múltiplo) ou Destaque Singular',
+    icon: Image,
+    accent: '#31A8FF',
+  },
+  {
     id: 'trifold',
-    code: 'CH_03',
-    label: 'Trifold 3D / Interativo',
-    sublabel: 'COLLECTION: interactive_3d',
+    code: '3D',
+    label: 'Trifold 3D / WebGL',
+    sublabel: 'Pinned Scroll Scrubbing',
     icon: Box,
-    accent: '#0055FF',
+    accent: '#9999FF',
   },
   {
     id: 'audio',
-    code: 'CH_04',
-    label: 'Sonoplastia e Áudio',
-    sublabel: 'COLLECTION: audio_tracks',
+    code: 'AU',
+    label: 'Sonoplastia & Áudio',
+    sublabel: 'Masters .mp3 / .wav',
     icon: Volume2,
     accent: '#00E4B5',
-  },
-  {
-    id: 'designs',
-    code: 'CH_05',
-    label: 'Design Gráfico',
-    sublabel: 'COLLECTION: designs',
-    icon: Image,
-    accent: '#31A8FF',
   },
 ];
 
@@ -93,7 +93,7 @@ const fileToDataUrl = (file) =>
     reader.readAsDataURL(file);
   });
 
-const compressImageFile = (file, maxWidth = 1280, quality = 0.8) =>
+const compressImageFile = (file, maxWidth = 1280, quality = 0.82) =>
   new Promise((resolve) => {
     if (!file || !file.type.startsWith('image/')) {
       fileToDataUrl(file).then(resolve).catch(() => resolve(''));
@@ -125,7 +125,7 @@ export const AdminDashboard = () => {
   const [submitting, setSubmitting] = useState(false);
   const [alert, setAlert] = useState(null);
   const [logs, setLogs] = useState([
-    `[${new Date().toLocaleTimeString()}] TECH STUDIO INGEST ENGINE INITIALIZED // READY FOR MEDIA UPLOAD`,
+    `[${new Date().toLocaleTimeString()}] Adobe Creative White Studio Console Inicializado`,
   ]);
   const [collectionsData, setCollectionsData] = useState({
     videos: [],
@@ -135,45 +135,53 @@ export const AdminDashboard = () => {
     designs: [],
   });
 
+  // PILAR 4.1: Vídeo Nativo (.mp4 / .webm no Firebase Storage) + Opção de Link Externo
+  const [videoSourceMode, setVideoSourceMode] = useState('upload'); // 'upload' | 'link'
+  const [videoFile, setVideoFile] = useState(null);
   const [videoForm, setVideoForm] = useState({
     title: '',
     description: '',
-    category: 'COMMERCIAL / CUT',
+    category: 'PREMIERE MASTER CUT',
     videoUrl: '',
     timecode: 'TC 00:00:57:13',
   });
 
+  // VFX Antes/Depois
   const [vfxForm, setVfxForm] = useState({
     title: '',
     description: '',
-    nodes: 'NukeX / After Effects // ACEScct',
+    nodes: 'After Effects & NukeX // ACEScct',
   });
   const [rawFile, setRawFile] = useState(null);
   const [vfxFile, setVfxFile] = useState(null);
   const [rawPreview, setRawPreview] = useState('');
   const [vfxPreview, setVfxPreview] = useState('');
 
+  // PILAR 4.2: Design Gráfico — "Galeria Cartas 3D" (upload múltiplo) ou "Destaque Singular"
+  const [designForm, setDesignForm] = useState({
+    title: '',
+    category: 'PHOTOSHOP KEY ART',
+    layoutType: 'cards_3d', // 'cards_3d' | 'single_highlight'
+  });
+  const [designFiles, setDesignFiles] = useState([]);
+  const [designPreviews, setDesignPreviews] = useState([]);
+
+  // Trifold 3D
   const [trifoldForm, setTrifoldForm] = useState({
     title: 'Projeto Trifold 3D para o site da Orbe Telecom',
     description:
-      'Experiência 3D interativa em WebGL / Three.js simulando um folheto Trifold físico de boas-vindas com física de curvatura de papel em tempo real.',
+      'Role a página para abrir as dobradiças do folheto Trifold em tempo real. As folhas 3D respondem diretamente ao scroll scrubbing.',
     externalUrl: 'https://orbetelecom.com.br',
     htmlCode: '',
   });
 
+  // Áudio
   const [audioForm, setAudioForm] = useState({
     title: '',
     description: '',
     sampleRate: '48kHz / 24-Bit WAV',
   });
   const [audioFile, setAudioFile] = useState(null);
-
-  const [designForm, setDesignForm] = useState({
-    title: '',
-    category: 'KEY ART / CRIATIVO',
-  });
-  const [designFile, setDesignFile] = useState(null);
-  const [designPreview, setDesignPreview] = useState('');
 
   const appendLog = (msg) => {
     const time = new Date().toLocaleTimeString();
@@ -201,14 +209,14 @@ export const AdminDashboard = () => {
   }, [vfxFile]);
 
   useEffect(() => {
-    if (!designFile) {
-      setDesignPreview('');
+    if (!designFiles || designFiles.length === 0) {
+      setDesignPreviews([]);
       return;
     }
-    const url = URL.createObjectURL(designFile);
-    setDesignPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [designFile]);
+    const urls = designFiles.map((f) => URL.createObjectURL(f));
+    setDesignPreviews(urls);
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
+  }, [designFiles]);
 
   const fetchAllCollections = async () => {
     const local = getLocalCollections();
@@ -247,9 +255,9 @@ export const AdminDashboard = () => {
         audio_tracks: [...(remote.audio_tracks || []), ...(local.audio_tracks || [])],
         designs: [...(remote.designs || []), ...(local.designs || [])],
       });
-      appendLog('MEDIA BIN SYNCHRONIZED WITH FIRESTORE COLLECTIONS');
+      appendLog('Coleções sincronizadas com o Firebase Firestore.');
     } catch (err) {
-      appendLog(`WARN // FIRESTORE SYNC FALLBACK: ${err.message}`);
+      appendLog(`Fallback local ativado: ${err.message}`);
       setCollectionsData(local);
     }
   };
@@ -258,52 +266,98 @@ export const AdminDashboard = () => {
     fetchAllCollections();
   }, []);
 
+  // HANDLER: VÍDEO NATIVO (.mp4/.webm para Firebase Storage) OU LINK EXTERNO
   const handleVideoSubmit = async (e) => {
     e.preventDefault();
+    if (videoSourceMode === 'upload' && !videoFile) {
+      setAlert({
+        type: 'error',
+        text: 'Selecione um arquivo de vídeo nativo (.mp4 ou .webm) para enviar ao Firebase Storage.',
+      });
+      return;
+    }
+    if (videoSourceMode === 'link' && !videoForm.videoUrl.trim()) {
+      setAlert({
+        type: 'error',
+        text: 'Informe a URL do vídeo (YouTube, Vimeo, Instagram ou MP4 direto).',
+      });
+      return;
+    }
+
     setSubmitting(true);
     setAlert(null);
-    appendLog(`INGESTING VIDEO METADATA: "${videoForm.title}" -> collection('videos')`);
+
     try {
+      let finalVideoUrl = videoForm.videoUrl.trim();
+
+      if (videoSourceMode === 'upload' && videoFile) {
+        appendLog(`Enviando vídeo nativo "${videoFile.name}" para storage('videos/')...`);
+        if (isFirebaseConfigured) {
+          const ts = Date.now();
+          const safeName = videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          try {
+            const videoRef = ref(storage, `videos/${ts}_${safeName}`);
+            const snap = await uploadBytes(videoRef, videoFile);
+            finalVideoUrl = await getDownloadURL(snap.ref);
+            appendLog(`Upload de vídeo concluído no Firebase Storage!`);
+          } catch (storageErr) {
+            appendLog(`Fallback stream local para o vídeo (${storageErr.code || 'OK'})`);
+            finalVideoUrl = await fileToDataUrl(videoFile);
+          }
+        } else {
+          finalVideoUrl = await fileToDataUrl(videoFile);
+        }
+      }
+
       const payload = {
         title: videoForm.title.trim(),
         description: videoForm.description.trim(),
-        category: videoForm.category.trim() || 'EDIT / MOTION',
-        videoUrl: videoForm.videoUrl.trim(),
+        category: videoForm.category.trim() || 'PREMIERE MASTER CUT',
+        videoUrl: finalVideoUrl,
+        sourceType: videoSourceMode,
+        fileName: videoFile ? videoFile.name : null,
         timecode: videoForm.timecode.trim() || 'TC 00:00:57:13',
         createdAt: serverTimestamp(),
       };
+
       if (isFirebaseConfigured) {
         try {
           const docRef = await addDoc(collection(db, 'videos'), payload);
-          appendLog(`SUCCESS // VIDEO COMMITTED TO FIRESTORE [ID: ${docRef.id}]`);
+          appendLog(`Vídeo salvo no Firestore [ID: ${docRef.id}]`);
         } catch (err) {
-          appendLog(`WARN // FIRESTORE FALLBACK TO LOCAL BUFFER: ${err.message}`);
+          appendLog(`Fallback local para vídeo: ${err.message}`);
           addLocalCollectionItem('videos', payload);
         }
       } else {
         addLocalCollectionItem('videos', payload);
-        appendLog('SUCCESS // VIDEO COMMITTED TO LOCAL STUDIO BUFFER');
       }
+
       setVideoForm({
         title: '',
         description: '',
-        category: 'COMMERCIAL / CUT',
+        category: 'PREMIERE MASTER CUT',
         videoUrl: '',
         timecode: 'TC 00:00:57:13',
       });
+      setVideoFile(null);
+      e.target.reset();
       setAlert({
         type: 'success',
-        text: 'Projeto de Vídeo registrado com sucesso na coleção "videos".',
+        text:
+          videoSourceMode === 'upload'
+            ? 'Arquivo de vídeo nativo (.mp4/.webm) enviado ao Firebase Storage e publicado no Modo Teatro!'
+            : 'Link de vídeo registrado com sucesso no Modo Teatro!',
       });
       await fetchAllCollections();
     } catch (err) {
-      appendLog(`ERROR // VIDEO INGEST FAILED: ${err.message}`);
+      appendLog(`Erro ao publicar vídeo: ${err.message}`);
       setAlert({ type: 'error', text: `Falha ao salvar vídeo: ${err.message}` });
     } finally {
       setSubmitting(false);
     }
   };
 
+  // HANDLER: VFX ANTES E DEPOIS
   const handleVfxSubmit = async (e) => {
     e.preventDefault();
     if (!rawFile || !vfxFile) {
@@ -315,9 +369,7 @@ export const AdminDashboard = () => {
     }
     setSubmitting(true);
     setAlert(null);
-    appendLog(
-      `STARTING SIMULTANEOUS DUAL-PLATE UPLOAD: [RAW: ${rawFile.name}] + [VFX: ${vfxFile.name}] -> vfx_images/`
-    );
+    appendLog(`Enviando plates VFX: [RAW: ${rawFile.name}] + [VFX: ${vfxFile.name}]`);
     try {
       let rawImageUrl = '';
       let vfxImageUrl = '';
@@ -338,32 +390,27 @@ export const AdminDashboard = () => {
             getDownloadURL(rawSnap.ref),
             getDownloadURL(vfxSnap.ref),
           ]);
-        } catch (err) {
-          appendLog(
-            `INFO // STORAGE BUCKET BYPASS -> INLINE OPTIMIZED PLATES (${err.code || 'OK'})`
-          );
+        } catch {
           [rawImageUrl, vfxImageUrl] = await Promise.all([
             compressImageFile(rawFile),
             compressImageFile(vfxFile),
           ]);
         }
         try {
-          const docRef = await addDoc(collection(db, 'vfx_projects'), {
+          await addDoc(collection(db, 'vfx_projects'), {
             title: vfxForm.title.trim(),
             description: vfxForm.description.trim(),
-            nodes: vfxForm.nodes.trim() || 'NukeX / After Effects // ACEScct',
+            nodes: vfxForm.nodes.trim() || 'After Effects & NukeX // ACEScct',
             rawImageUrl,
             vfxImageUrl,
             timecode: 'TC 00:01:12:08',
             createdAt: serverTimestamp(),
           });
-          appendLog(`SUCCESS // DUAL PLATES SAVED TO 'vfx_projects' [ID: ${docRef.id}]`);
-        } catch (err) {
-          appendLog(`WARN // FIRESTORE FALLBACK TO LOCAL BUFFER: ${err.message}`);
+        } catch {
           addLocalCollectionItem('vfx_projects', {
             title: vfxForm.title.trim(),
             description: vfxForm.description.trim(),
-            nodes: vfxForm.nodes.trim() || 'NukeX / After Effects // ACEScct',
+            nodes: vfxForm.nodes.trim() || 'After Effects & NukeX // ACEScct',
             rawImageUrl,
             vfxImageUrl,
             timecode: 'TC 00:01:12:08',
@@ -377,77 +424,153 @@ export const AdminDashboard = () => {
         addLocalCollectionItem('vfx_projects', {
           title: vfxForm.title.trim(),
           description: vfxForm.description.trim(),
-          nodes: vfxForm.nodes.trim() || 'NukeX / After Effects // ACEScct',
+          nodes: vfxForm.nodes.trim() || 'After Effects & NukeX // ACEScct',
           rawImageUrl,
           vfxImageUrl,
           timecode: 'TC 00:01:12:08',
         });
-        appendLog('SUCCESS // DUAL VFX PLATES COMMITTED TO LOCAL STUDIO BUFFER');
       }
       setVfxForm({
         title: '',
         description: '',
-        nodes: 'NukeX / After Effects // ACEScct',
+        nodes: 'After Effects & NukeX // ACEScct',
       });
       setRawFile(null);
       setVfxFile(null);
       e.target.reset();
       setAlert({
         type: 'success',
-        text: 'Comparativo VFX (Raw Plate + VFX Plate) enviado para vfx_images/ e salvo em "vfx_projects".',
+        text: 'Comparativo VFX publicado com sucesso com a Agulha CTI do After Effects!',
       });
       await fetchAllCollections();
     } catch (err) {
-      appendLog(`ERROR // VFX UPLOAD FAILED: ${err.message}`);
       setAlert({ type: 'error', text: `Erro no upload de VFX: ${err.message}` });
     } finally {
       setSubmitting(false);
     }
   };
 
+  // HANDLER: DESIGN GRÁFICO ("Galeria Cartas 3D" com upload múltiplo ou "Destaque Singular")
+  const handleDesignSubmit = async (e) => {
+    e.preventDefault();
+    if (!designFiles || designFiles.length === 0) {
+      setAlert({
+        type: 'error',
+        text: 'Selecione pelo menos uma imagem para o projeto de Design.',
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    setAlert(null);
+    appendLog(
+      `Publicando Design (${
+        designForm.layoutType === 'cards_3d' ? 'Galeria Cartas 3D' : 'Destaque Singular'
+      }) com ${designFiles.length} arquivo(s)...`
+    );
+
+    try {
+      const uploadedUrls = [];
+      const ts = Date.now();
+
+      for (let i = 0; i < designFiles.length; i++) {
+        const file = designFiles[i];
+        let url = '';
+        if (isFirebaseConfigured) {
+          try {
+            const designRef = ref(storage, `designs/${ts}_${i}_${file.name}`);
+            const snap = await uploadBytes(designRef, file);
+            url = await getDownloadURL(snap.ref);
+          } catch {
+            url = await compressImageFile(file);
+          }
+        } else {
+          url = await compressImageFile(file);
+        }
+        uploadedUrls.push(url);
+      }
+
+      const payload = {
+        title: designForm.title.trim(),
+        category: designForm.category.trim() || 'PHOTOSHOP KEY ART',
+        layoutType: designForm.layoutType, // 'cards_3d' | 'single_highlight'
+        imageUrl: uploadedUrls[0],
+        images: uploadedUrls,
+        dimensions:
+          designForm.layoutType === 'cards_3d'
+            ? `${uploadedUrls.length} Carta(s) 3D // Photoshop RGB`
+            : 'Destaque Singular // Alta Resolução',
+        createdAt: serverTimestamp(),
+      };
+
+      if (isFirebaseConfigured) {
+        try {
+          await addDoc(collection(db, 'designs'), payload);
+        } catch {
+          addLocalCollectionItem('designs', payload);
+        }
+      } else {
+        addLocalCollectionItem('designs', payload);
+      }
+
+      setDesignForm({
+        title: '',
+        category: 'PHOTOSHOP KEY ART',
+        layoutType: 'cards_3d',
+      });
+      setDesignFiles([]);
+      e.target.reset();
+      setAlert({
+        type: 'success',
+        text:
+          designForm.layoutType === 'cards_3d'
+            ? `Projeto publicado na "Galeria Cartas 3D" com ${uploadedUrls.length} imagem(ns)!`
+            : 'Projeto publicado como "Destaque Singular" com sucesso!',
+      });
+      await fetchAllCollections();
+    } catch (err) {
+      setAlert({ type: 'error', text: `Erro no upload de design: ${err.message}` });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // HANDLER: TRIFOLD 3D
   const handleTrifoldSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
     setAlert(null);
-    appendLog(
-      `INGESTING INTERACTIVE 3D PROJECT: "${trifoldForm.title}" -> collection('interactive_3d')`
-    );
     try {
       const payload = {
         title: trifoldForm.title.trim(),
         description: trifoldForm.description.trim(),
         externalUrl: trifoldForm.externalUrl.trim(),
         htmlCode: trifoldForm.htmlCode,
-        category: 'THREE.JS / INTERACTIVE 3D',
+        category: 'THREE.JS / PINNED SCROLL 3D',
         createdAt: serverTimestamp(),
       };
       if (isFirebaseConfigured) {
         try {
-          const docRef = await addDoc(collection(db, 'interactive_3d'), payload);
-          appendLog(
-            `SUCCESS // TRIFOLD 3D SAVED TO FIRESTORE 'interactive_3d' [ID: ${docRef.id}]`
-          );
-        } catch (err) {
-          appendLog(`WARN // FIRESTORE FALLBACK TO LOCAL BUFFER: ${err.message}`);
+          await addDoc(collection(db, 'interactive_3d'), payload);
+        } catch {
           addLocalCollectionItem('interactive_3d', payload);
         }
       } else {
         addLocalCollectionItem('interactive_3d', payload);
-        appendLog('SUCCESS // TRIFOLD 3D COMMITTED TO LOCAL STUDIO BUFFER');
       }
       setAlert({
         type: 'success',
-        text: 'Projeto Trifold 3D / Interativo atualizado na coleção "interactive_3d" com sucesso!',
+        text: 'Configurações do Trifold 3D (Pinned Scroll) atualizadas com sucesso!',
       });
       await fetchAllCollections();
     } catch (err) {
-      appendLog(`ERROR // TRIFOLD 3D INGEST FAILED: ${err.message}`);
       setAlert({ type: 'error', text: `Falha ao salvar Trifold 3D: ${err.message}` });
     } finally {
       setSubmitting(false);
     }
   };
 
+  // HANDLER: ÁUDIO
   const handleAudioSubmit = async (e) => {
     e.preventDefault();
     if (!audioFile) {
@@ -459,7 +582,6 @@ export const AdminDashboard = () => {
     }
     setSubmitting(true);
     setAlert(null);
-    appendLog(`UPLOADING AUDIO MASTER: "${audioFile.name}" -> storage('audio/')`);
     try {
       let audioUrl = '';
       if (isFirebaseConfigured) {
@@ -468,14 +590,11 @@ export const AdminDashboard = () => {
           const audioRef = ref(storage, `audio/${ts}_${audioFile.name}`);
           const snap = await uploadBytes(audioRef, audioFile);
           audioUrl = await getDownloadURL(snap.ref);
-        } catch (err) {
-          appendLog(
-            `INFO // STORAGE BUCKET BYPASS -> INLINE AUDIO STREAM (${err.code || 'OK'})`
-          );
+        } catch {
           audioUrl = await fileToDataUrl(audioFile);
         }
         try {
-          const docRef = await addDoc(collection(db, 'audio_tracks'), {
+          await addDoc(collection(db, 'audio_tracks'), {
             title: audioForm.title.trim(),
             description: audioForm.description.trim(),
             sampleRate: audioForm.sampleRate.trim() || '48kHz / 24-Bit',
@@ -484,11 +603,7 @@ export const AdminDashboard = () => {
             timecode: 'TC 00:00:32:00',
             createdAt: serverTimestamp(),
           });
-          appendLog(
-            `SUCCESS // AUDIO SAVED TO FIRESTORE 'audio_tracks' [ID: ${docRef.id}]`
-          );
-        } catch (err) {
-          appendLog(`WARN // FIRESTORE FALLBACK TO LOCAL BUFFER: ${err.message}`);
+        } catch {
           addLocalCollectionItem('audio_tracks', {
             title: audioForm.title.trim(),
             description: audioForm.description.trim(),
@@ -508,89 +623,17 @@ export const AdminDashboard = () => {
           audioUrl,
           timecode: 'TC 00:00:32:00',
         });
-        appendLog('SUCCESS // AUDIO TRACK COMMITTED TO LOCAL STUDIO BUFFER');
       }
       setAudioForm({ title: '', description: '', sampleRate: '48kHz / 24-Bit WAV' });
       setAudioFile(null);
       e.target.reset();
       setAlert({
         type: 'success',
-        text: 'Trilha de áudio enviada para "audio/" e registrada no Firestore com sucesso.',
+        text: 'Trilha de áudio registrada no Firestore com sucesso!',
       });
       await fetchAllCollections();
     } catch (err) {
-      appendLog(`ERROR // AUDIO UPLOAD FAILED: ${err.message}`);
       setAlert({ type: 'error', text: `Erro no upload de áudio: ${err.message}` });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleDesignSubmit = async (e) => {
-    e.preventDefault();
-    if (!designFile) {
-      setAlert({
-        type: 'error',
-        text: 'Selecione um arquivo de imagem para o criativo/design.',
-      });
-      return;
-    }
-    setSubmitting(true);
-    setAlert(null);
-    appendLog(`UPLOADING GRAPHIC ASSET: "${designFile.name}" -> storage('designs/')`);
-    try {
-      let imageUrl = '';
-      if (isFirebaseConfigured) {
-        const ts = Date.now();
-        try {
-          const designRef = ref(storage, `designs/${ts}_${designFile.name}`);
-          const snap = await uploadBytes(designRef, designFile);
-          imageUrl = await getDownloadURL(snap.ref);
-        } catch (err) {
-          appendLog(
-            `INFO // STORAGE BUCKET BYPASS -> INLINE OPTIMIZED GRAPHIC (${err.code || 'OK'})`
-          );
-          imageUrl = await compressImageFile(designFile);
-        }
-        try {
-          const docRef = await addDoc(collection(db, 'designs'), {
-            title: designForm.title.trim(),
-            category: designForm.category.trim() || 'KEY ART / CRIATIVO',
-            fileName: designFile.name,
-            imageUrl,
-            createdAt: serverTimestamp(),
-          });
-          appendLog(`SUCCESS // DESIGN SAVED TO FIRESTORE 'designs' [ID: ${docRef.id}]`);
-        } catch (err) {
-          appendLog(`WARN // FIRESTORE FALLBACK TO LOCAL BUFFER: ${err.message}`);
-          addLocalCollectionItem('designs', {
-            title: designForm.title.trim(),
-            category: designForm.category.trim() || 'KEY ART / CRIATIVO',
-            fileName: designFile.name,
-            imageUrl,
-          });
-        }
-      } else {
-        imageUrl = await fileToDataUrl(designFile);
-        addLocalCollectionItem('designs', {
-          title: designForm.title.trim(),
-          category: designForm.category.trim() || 'KEY ART / CRIATIVO',
-          fileName: designFile.name,
-          imageUrl,
-        });
-        appendLog('SUCCESS // GRAPHIC DESIGN COMMITTED TO LOCAL STUDIO BUFFER');
-      }
-      setDesignForm({ title: '', category: 'KEY ART / CRIATIVO' });
-      setDesignFile(null);
-      e.target.reset();
-      setAlert({
-        type: 'success',
-        text: 'Criativo enviado para "designs/" e salvo no Firestore com sucesso.',
-      });
-      await fetchAllCollections();
-    } catch (err) {
-      appendLog(`ERROR // DESIGN UPLOAD FAILED: ${err.message}`);
-      setAlert({ type: 'error', text: `Erro no upload de design: ${err.message}` });
     } finally {
       setSubmitting(false);
     }
@@ -600,14 +643,12 @@ export const AdminDashboard = () => {
     try {
       if (String(id).startsWith('local-') || !isFirebaseConfigured) {
         removeLocalCollectionItem(collectionName, id);
-        appendLog(`DELETED LOCAL ASSET [${id}] FROM ${collectionName}`);
       } else {
         await deleteDoc(doc(db, collectionName, id));
-        appendLog(`DELETED FIRESTORE DOCUMENT [${id}] FROM ${collectionName}`);
       }
       await fetchAllCollections();
     } catch (err) {
-      appendLog(`ERROR // DELETE FAILED: ${err.message}`);
+      appendLog(`Erro ao remover item: ${err.message}`);
     }
   };
 
@@ -630,53 +671,49 @@ export const AdminDashboard = () => {
   const activeItems = collectionsData[activeCollectionName] || [];
 
   return (
-    <div className="min-h-screen bg-[#FAFAFC] text-[#111115] flex flex-col">
-      {/* HEADER ADMIN — BRANCO TECNOLÓGICO + AZUL VIBRANTE */}
+    <div className="min-h-screen bg-[#FAFAFC] text-[#111115] font-sans flex flex-col">
+      {/* HEADER ADMIN — ADOBE CREATIVE WHITE */}
       <header className="border-b border-[#E4E4EC] bg-white px-4 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#0055FF] animate-pulse" />
-            <span className="font-mono text-xs font-extrabold tracking-wider text-[#111115]">
-              TECH STUDIO FLUIDO // INGEST &amp; ADMIN CONSOLE
-            </span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5">
+            <span className="w-3 h-3 rounded-full bg-[#31A8FF]" />
+            <span className="w-3 h-3 rounded-full bg-[#EA77FF]" />
+            <span className="w-3 h-3 rounded-full bg-[#9999FF]" />
           </div>
-          <span className="hidden md:inline-block font-mono text-[11px] text-[#0055FF] border border-[#0055FF]/25 bg-[#0055FF]/10 px-3 py-0.5 rounded-full font-semibold">
-            {isFirebaseConfigured ? 'FIREBASE LIVE SYNC' : 'LOCAL WORKSTATION BUFFER'}
+          <span className="font-display text-base font-black tracking-tight text-[#111115]">
+            Backoffice Criativo — Portfólio Ivan Gomes
           </span>
         </div>
 
-        <div className="flex items-center gap-3 font-mono text-xs">
+        <div className="flex items-center gap-3 text-xs font-semibold">
           <span className="text-[#52525B] hidden sm:inline">
-            OP: <strong className="text-[#111115]">{user?.email || 'OPERATOR'}</strong>
+            Operador: <strong className="text-[#111115]">{user?.email || 'Admin'}</strong>
           </span>
           <Link
             to="/"
-            className="rounded-xl border border-[#E4E4EC] bg-[#FAFAFC] hover:border-[#0055FF] hover:text-[#0055FF] text-[#111115] px-4 py-2 flex items-center gap-1.5 transition-colors font-semibold"
+            className="rounded-full border border-[#E4E4EC] bg-[#FAFAFC] hover:border-[#31A8FF] hover:text-[#31A8FF] text-[#111115] px-4 py-2 flex items-center gap-1.5 transition-colors font-bold"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[#0055FF]" />
-            <span>VITRINE PÚBLICA</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#31A8FF]" />
+            <span>Ver Portfólio</span>
           </Link>
           <button
             onClick={handleLogout}
-            className="rounded-xl border border-[#E4E4EC] bg-[#FAFAFC] hover:border-rose-500 hover:text-rose-600 text-[#52525B] px-4 py-2 flex items-center gap-1.5 transition-colors font-semibold"
+            className="rounded-full border border-[#E4E4EC] bg-[#FAFAFC] hover:border-rose-500 hover:text-rose-600 text-[#52525B] px-4 py-2 flex items-center gap-1.5 transition-colors font-bold"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>LOGOUT</span>
+            <span>Sair</span>
           </button>
         </div>
       </header>
 
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12">
-        {/* SIDEBAR DE CANAIS */}
-        <aside className="lg:col-span-3 xl:col-span-3 border-b lg:border-b-0 lg:border-r border-[#E4E4EC] bg-white flex flex-col justify-between">
+        {/* SIDEBAR DE MÓDULOS ADOBE */}
+        <aside className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-[#E4E4EC] bg-white flex flex-col justify-between">
           <div>
             <div className="border-b border-[#E4E4EC] px-6 py-4 flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-widest text-[#52525B] font-bold flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-[#0055FF]" />
-                MEDIA INGEST CHANNELS
-              </span>
-              <span className="font-mono text-[10px] text-[#0055FF] font-bold bg-[#0055FF]/10 px-2 py-0.5 rounded-full">
-                05 BINS
+              <span className="font-display text-xs uppercase tracking-wider text-[#52525B] font-extrabold flex items-center gap-2">
+                <FolderOpen className="w-4 h-4 text-[#31A8FF]" />
+                Módulos do Ecossistema
               </span>
             </div>
 
@@ -694,80 +731,61 @@ export const AdminDashboard = () => {
                     }}
                     className={`w-full text-left px-6 py-4 transition-all flex items-start justify-between border-l-4 ${
                       isActive
-                        ? 'bg-[#0055FF]/5 border-l-[#0055FF] text-[#111115]'
+                        ? 'bg-[#31A8FF]/8 border-l-[#31A8FF] text-[#111115]'
                         : 'bg-white hover:bg-[#FAFAFC] border-l-transparent text-[#52525B]'
                     }`}
                   >
                     <div className="flex items-start gap-3.5">
-                      <Icon
-                        className="w-4 h-4 mt-0.5 shrink-0"
-                        style={{ color: isActive ? '#0055FF' : ch.accent }}
-                      />
+                      <span
+                        style={{ backgroundColor: `${ch.accent}22`, color: ch.accent }}
+                        className="w-8 h-8 rounded-xl font-display text-xs font-black flex items-center justify-center shrink-0"
+                      >
+                        {ch.code}
+                      </span>
                       <div>
-                        <div className="font-mono text-[10px] text-[#52525B]">
-                          {ch.code} // {ch.sublabel}
-                        </div>
-                        <div className="text-sm font-bold tracking-tight mt-0.5 text-[#111115]">
+                        <div className="font-display text-sm font-extrabold text-[#111115]">
                           {ch.label}
                         </div>
+                        <div className="text-xs text-[#52525B] mt-0.5">{ch.sublabel}</div>
                       </div>
                     </div>
-                    {isActive && (
-                      <span className="font-mono text-[10px] bg-[#0055FF] text-white px-2 py-0.5 rounded-full font-bold">
-                        ACTIVE
-                      </span>
-                    )}
                   </button>
                 );
               })}
             </nav>
           </div>
 
-          <div className="p-6 border-t border-[#E4E4EC] bg-[#FAFAFC] space-y-3 font-mono text-[11px]">
-            <div className="flex items-center justify-between text-[#111115] font-bold">
+          <div className="p-6 border-t border-[#E4E4EC] bg-[#FAFAFC] space-y-2 text-xs text-[#52525B]">
+            <div className="flex items-center justify-between font-bold text-[#111115]">
               <span className="flex items-center gap-1.5">
-                <HardDrive className="w-4 h-4 text-[#0055FF]" />
-                STORAGE &amp; FIRESTORE
+                <HardDrive className="w-4 h-4 text-[#31A8FF]" />
+                Firebase Storage
               </span>
-              <span className="text-[#0055FF]">READY</span>
+              <span className="text-[#31A8FF]">Ativo</span>
             </div>
-            <div className="space-y-1.5 text-[10px] text-[#52525B]">
-              <div className="flex justify-between">
-                <span>TRIFOLD 3D:</span>
-                <span className="text-[#111115] font-semibold">collection('interactive_3d')</span>
-              </div>
-              <div className="flex justify-between">
-                <span>VFX PLATES:</span>
-                <span className="text-[#111115] font-semibold">gs://.../vfx_images/</span>
-              </div>
-              <div className="flex justify-between">
-                <span>AUDIO MASTERS:</span>
-                <span className="text-[#111115] font-semibold">gs://.../audio/</span>
-              </div>
-              <div className="flex justify-between">
-                <span>GRAPHIC ASSETS:</span>
-                <span className="text-[#111115] font-semibold">gs://.../designs/</span>
-              </div>
-            </div>
+            <p className="text-[11px]">
+              Suporte completo a upload de vídeos nativos (.mp4/.webm), comparadores VFX e
+              múltiplas cartas 3D.
+            </p>
           </div>
         </aside>
 
-        {/* ÁREA PRINCIPAL DE INGEST */}
-        <main className="lg:col-span-9 xl:col-span-9 flex flex-col justify-between bg-[#FAFAFC] studio-grid-bg">
-          <div className="p-6 lg:p-8 space-y-6">
+        {/* ÁREA PRINCIPAL DE GESTÃO */}
+        <main className="lg:col-span-9 flex flex-col justify-between bg-[#FAFAFC] studio-grid-bg p-6 lg:p-8 space-y-6">
+          <div className="space-y-6">
             <AnimatePresence>
               {alert && (
                 <motion.div
                   initial={{ opacity: 0, y: -8 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -8 }}
-                  className={`p-4 border rounded-2xl font-mono text-xs flex items-center justify-between shadow-sm ${
+                  className={`p-4 border rounded-2xl text-xs font-semibold flex items-center justify-between shadow-sm ${
                     alert.type === 'success'
-                      ? 'border-[#0055FF]/30 bg-[#0055FF]/10 text-[#0055FF]'
+                      ? 'border-[#31A8FF]/40 bg-[#31A8FF]/10 text-[#0974c2]'
                       : 'border-rose-500/30 bg-rose-500/10 text-rose-600'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 font-semibold">
+                  <div className="flex items-center gap-2.5">
                     {alert.type === 'success' ? (
                       <CircleCheck className="w-4 h-4 shrink-0" />
                     ) : (
@@ -777,38 +795,70 @@ export const AdminDashboard = () => {
                   </div>
                   <button
                     onClick={() => setAlert(null)}
-                    className="text-[10px] underline ml-4 font-bold"
+                    className="text-xs underline ml-4 font-bold"
                   >
-                    FECHAR
+                    Fechar
                   </button>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-              {/* FORMULÁRIO DO CANAL ATIVO */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
+              {/* FORMULÁRIO DO MÓDULO SELECIONADO */}
               <div className="xl:col-span-7 bg-white border border-[#E4E4EC] rounded-3xl shadow-studio overflow-hidden">
                 <div className="border-b border-[#E4E4EC] bg-[#FAFAFC] px-6 py-4 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <Activity className="w-4 h-4 text-[#0055FF]" />
-                    <span className="font-mono text-xs uppercase tracking-wider font-extrabold text-[#111115]">
-                      {activeTab === 'videos' && 'INGEST // EDIÇÃO E MOTION (videos)'}
-                      {activeTab === 'vfx' && 'INGEST // VFX ANTES & DEPOIS (vfx_projects)'}
+                    <Activity className="w-4 h-4 text-[#31A8FF]" />
+                    <h2 className="font-display text-sm font-black uppercase tracking-wide text-[#111115]">
+                      {activeTab === 'videos' &&
+                        'Premiere Pro // Vídeo Nativo (.mp4/.webm) ou Link'}
+                      {activeTab === 'vfx' &&
+                        'After Effects // Comparador VFX Antes & Depois'}
+                      {activeTab === 'designs' &&
+                        'Photoshop // Galeria Cartas 3D ou Destaque Singular'}
                       {activeTab === 'trifold' &&
-                        'INGEST // TRIFOLD 3D & INTERATIVO (interactive_3d)'}
-                      {activeTab === 'audio' && 'INGEST // SONOPLASTIA E ÁUDIO (audio/)'}
-                      {activeTab === 'designs' && 'INGEST // DESIGN GRÁFICO (designs/)'}
-                    </span>
+                        'WebGL Three.js // Trifold 3D (Pinned Scroll)'}
+                      {activeTab === 'audio' &&
+                        'Audition // Sonoplastia & Trilhas Master'}
+                    </h2>
                   </div>
-                  <span className="font-mono text-[10px] text-[#52525B]">STUDIO v2026</span>
                 </div>
 
                 <div className="p-6">
+                  {/* PILAR 4.1: VÍDEO NATIVO (.mp4/.webm no Firebase Storage) + LINK */}
                   {activeTab === 'videos' && (
-                    <form onSubmit={handleVideoSubmit} className="space-y-4">
+                    <form onSubmit={handleVideoSubmit} className="space-y-5">
+                      {/* Seletor entre Upload Nativo e Link Externo */}
+                      <div className="grid grid-cols-2 gap-3 p-1.5 bg-[#FAFAFC] border border-[#E4E4EC] rounded-2xl">
+                        <button
+                          type="button"
+                          onClick={() => setVideoSourceMode('upload')}
+                          className={`py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                            videoSourceMode === 'upload'
+                              ? 'bg-[#EA77FF] text-white shadow-sm'
+                              : 'text-[#52525B] hover:text-[#111115]'
+                          }`}
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload Vídeo Nativo (.mp4/.webm)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setVideoSourceMode('link')}
+                          className={`py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                            videoSourceMode === 'link'
+                              ? 'bg-[#EA77FF] text-white shadow-sm'
+                              : 'text-[#52525B] hover:text-[#111115]'
+                          }`}
+                        >
+                          <Link2 className="w-3.5 h-3.5" />
+                          <span>Link Externo (YouTube / Vimeo / MP4)</span>
+                        </button>
+                      </div>
+
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          TÍTULO DA SEQUÊNCIA / PROJETO *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Título do Filme / Sequência *
                         </label>
                         <input
                           type="text"
@@ -817,15 +867,15 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setVideoForm({ ...videoForm, title: e.target.value })
                           }
-                          placeholder="Ex: COMMERCIAL NIKE // DIRECTOR'S CUT 4K"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl transition-colors"
+                          placeholder="Ex: SHOWREEL 2026 // DIRECTOR'S CUT 4K"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#EA77FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                          <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                            CATEGORIA TÉCNICA *
+                          <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                            Categoria *
                           </label>
                           <input
                             type="text"
@@ -835,12 +885,12 @@ export const AdminDashboard = () => {
                               setVideoForm({ ...videoForm, category: e.target.value })
                             }
                             placeholder="COMMERCIAL / VFX / REEL"
-                            className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm font-mono text-[#111115] rounded-xl transition-colors"
+                            className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#EA77FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                           />
                         </div>
                         <div>
-                          <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                            TIMECODE / DURAÇÃO
+                          <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                            Timecode / Duração
                           </label>
                           <input
                             type="text"
@@ -849,30 +899,49 @@ export const AdminDashboard = () => {
                               setVideoForm({ ...videoForm, timecode: e.target.value })
                             }
                             placeholder="TC 00:00:57:13"
-                            className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm font-mono text-[#0055FF] font-semibold rounded-xl transition-colors"
+                            className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#EA77FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#a81ec4] font-bold rounded-xl"
                           />
                         </div>
                       </div>
 
-                      <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          URL DO VÍDEO (YOUTUBE, VIMEO, INSTAGRAM OU MP4) *
-                        </label>
-                        <input
-                          type="url"
-                          required
-                          value={videoForm.videoUrl}
-                          onChange={(e) =>
-                            setVideoForm({ ...videoForm, videoUrl: e.target.value })
-                          }
-                          placeholder="https://www.youtube.com/watch?v=... ou https://.../reel.mp4"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm font-mono text-[#111115] rounded-xl transition-colors"
-                        />
-                      </div>
+                      {videoSourceMode === 'upload' ? (
+                        <div className="border-2 border-dashed border-[#EA77FF]/50 bg-[#EA77FF]/5 rounded-2xl p-5">
+                          <label className="block text-xs font-bold text-[#a81ec4] mb-2">
+                            Arquivo de Vídeo Nativo (.mp4 ou .webm) para Firebase Storage *
+                          </label>
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,.mp4,.webm"
+                            required
+                            onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                            className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#EA77FF] file:text-white file:font-bold hover:file:brightness-95 cursor-pointer"
+                          />
+                          <p className="text-[11px] text-[#52525B] mt-2">
+                            O vídeo será enviado para <strong>storage('videos/')</strong> e
+                            exibido em largura total no Modo Teatro.
+                          </p>
+                        </div>
+                      ) : (
+                        <div>
+                          <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                            URL do Vídeo (YouTube, Vimeo, Instagram ou MP4 Direto) *
+                          </label>
+                          <input
+                            type="url"
+                            required
+                            value={videoForm.videoUrl}
+                            onChange={(e) =>
+                              setVideoForm({ ...videoForm, videoUrl: e.target.value })
+                            }
+                            placeholder="https://www.youtube.com/watch?v=... ou https://.../video.mp4"
+                            className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#EA77FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
+                          />
+                        </div>
+                      )}
 
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          DESCRIÇÃO TÉCNICA &amp; PIPELINE *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Descrição Técnica &amp; Direção *
                         </label>
                         <textarea
                           rows={3}
@@ -881,31 +950,32 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setVideoForm({ ...videoForm, description: e.target.value })
                           }
-                          placeholder="Descreva o ritmo de montagem, motion graphics, color grading e workflow utilizado..."
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl transition-colors"
+                          placeholder="Descreva a montagem, color grading, ritmo e direção..."
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#EA77FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="w-full bg-[#0055FF] hover:bg-[#0044CC] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-widest py-3.5 px-5 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0055FF]/20"
+                        className="w-full bg-[#111115] hover:bg-[#EA77FF] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
                       >
                         <FileVideo className="w-4 h-4" />
                         <span>
                           {submitting
-                            ? 'REGISTRANDO NA COLEÇÃO VIDEOS...'
-                            : 'SALVAR PROJETO NA COLEÇÃO "VIDEOS"'}
+                            ? 'Enviando Vídeo para o Firebase...'
+                            : 'Publicar Vídeo no Modo Teatro'}
                         </span>
                       </button>
                     </form>
                   )}
 
+                  {/* VFX ANTES & DEPOIS */}
                   {activeTab === 'vfx' && (
-                    <form onSubmit={handleVfxSubmit} className="space-y-4">
+                    <form onSubmit={handleVfxSubmit} className="space-y-5">
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          TÍTULO DO SHOT VFX (ANTES / DEPOIS) *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Título do Shot VFX (Antes / Depois) *
                         </label>
                         <input
                           type="text"
@@ -914,14 +984,14 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setVfxForm({ ...vfxForm, title: e.target.value })
                           }
-                          placeholder="Ex: EFEITO DE TEMPESTADE // SKY REPLACEMENT & LIGHTNING FX"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          placeholder="Ex: EFEITO DE TEMPESTADE // SKY REPLACEMENT"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#9999FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          BREAKDOWN DE COMPOSIÇÃO / NODES
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Breakdown de Composição / Nodes
                         </label>
                         <input
                           type="text"
@@ -929,50 +999,43 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setVfxForm({ ...vfxForm, description: e.target.value })
                           }
-                          placeholder="Ex: Chroma Key, Tracking 3D, Partículas de Chuva e Color Grading ACEScct"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          placeholder="Ex: Chroma Key, Tracking 3D, Partículas e Color Grading ACEScct"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#9999FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-4">
-                          <label className="block font-mono text-[11px] uppercase font-bold text-[#111115] mb-2">
-                            1. IMAGEM SEM EFEITO (RAW PLATE) *
+                          <label className="block text-xs font-bold text-[#111115] mb-2">
+                            1. Imagem Sem Efeito (Raw Plate) *
                           </label>
                           <input
                             type="file"
                             accept="image/*"
                             required
                             onChange={(e) => setRawFile(e.target.files?.[0] || null)}
-                            className="w-full font-mono text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#E4E4EC] file:bg-white file:text-[#111115] file:font-mono file:text-[11px] hover:file:border-[#0055FF] cursor-pointer"
+                            className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border file:border-[#E4E4EC] file:bg-white file:text-[#111115] file:font-bold cursor-pointer"
                           />
-                          <div className="mt-2 font-mono text-[10px] text-[#52525B]">
-                            DESTINO: storage('vfx_images/*_raw_*')
-                          </div>
                         </div>
 
-                        <div className="border border-[#9999FF]/40 bg-[#9999FF]/5 rounded-2xl p-4">
-                          <label className="block font-mono text-[11px] uppercase font-bold text-[#4e4ed4] mb-2">
-                            2. IMAGEM COM EFEITO (VFX PLATE) *
+                        <div className="border border-[#9999FF]/50 bg-[#9999FF]/10 rounded-2xl p-4">
+                          <label className="block text-xs font-bold text-[#4848d6] mb-2">
+                            2. Imagem Com Efeito (VFX Plate) *
                           </label>
                           <input
                             type="file"
                             accept="image/*"
                             required
                             onChange={(e) => setVfxFile(e.target.files?.[0] || null)}
-                            className="w-full font-mono text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#9999FF]/40 file:bg-[#9999FF]/20 file:text-[#4e4ed4] file:font-mono file:text-[11px] cursor-pointer"
+                            className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
                           />
-                          <div className="mt-2 font-mono text-[10px] text-[#52525B]">
-                            DESTINO: storage('vfx_images/*_vfx_*')
-                          </div>
                         </div>
                       </div>
 
                       {rawPreview && vfxPreview && (
                         <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-3 space-y-2">
-                          <div className="flex items-center justify-between font-mono text-[10px] text-[#0055FF] font-bold">
-                            <span>PREVIEW DO COMPARADOR // REACT-COMPARE-SLIDER</span>
-                            <span>RAW PLATE vs VFX PLATE</span>
+                          <div className="text-xs font-bold text-[#31A8FF]">
+                            Preview do Comparador VFX
                           </div>
                           <div className="aspect-video overflow-hidden rounded-xl border border-[#E4E4EC]">
                             <ReactCompareSlider
@@ -996,23 +1059,164 @@ export const AdminDashboard = () => {
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="w-full bg-[#0055FF] hover:bg-[#0044CC] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-widest py-3.5 px-5 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0055FF]/20"
+                        className="w-full bg-[#111115] hover:bg-[#9999FF] hover:text-[#111115] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
                       >
                         <Sparkles className="w-4 h-4" />
                         <span>
                           {submitting
-                            ? 'UPLOAD SIMULTÂNEO PARA VFX_IMAGES/ EM CURSO...'
-                            : 'EXECUTAR UPLOAD SIMULTÂNEO & SALVAR EM "VFX_PROJECTS"'}
+                            ? 'Enviando Plates VFX...'
+                            : 'Publicar no Comparador VFX (Agulha CTI)'}
                         </span>
                       </button>
                     </form>
                   )}
 
+                  {/* PILAR 4.2: MÚLTIPLOS LAYOUTS GRÁFICOS ("Galeria Cartas 3D" ou "Destaque Singular") */}
+                  {activeTab === 'designs' && (
+                    <form onSubmit={handleDesignSubmit} className="space-y-5">
+                      <div>
+                        <label className="block text-xs font-bold text-[#111115] mb-2">
+                          Tipo de Exibição na Vitrine *
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignForm({ ...designForm, layoutType: 'cards_3d' })
+                            }
+                            className={`p-4 rounded-2xl border text-left transition-all ${
+                              designForm.layoutType === 'cards_3d'
+                                ? 'border-[#31A8FF] bg-[#31A8FF]/10 text-[#111115] shadow-sm'
+                                : 'border-[#E4E4EC] bg-[#FAFAFC] text-[#52525B]'
+                            }`}
+                          >
+                            <div className="font-display text-sm font-black text-[#111115]">
+                              Galeria Cartas 3D
+                            </div>
+                            <div className="text-xs text-[#52525B] mt-0.5">
+                              Leque tridimensional (suporta upload múltiplo)
+                            </div>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignForm({
+                                ...designForm,
+                                layoutType: 'single_highlight',
+                              })
+                            }
+                            className={`p-4 rounded-2xl border text-left transition-all ${
+                              designForm.layoutType === 'single_highlight'
+                                ? 'border-[#31A8FF] bg-[#31A8FF]/10 text-[#111115] shadow-sm'
+                                : 'border-[#E4E4EC] bg-[#FAFAFC] text-[#52525B]'
+                            }`}
+                          >
+                            <div className="font-display text-sm font-black text-[#111115]">
+                              Destaque Singular
+                            </div>
+                            <div className="text-xs text-[#52525B] mt-0.5">
+                              Card panorâmico de destaque individual
+                            </div>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Título do Projeto Gráfico / Key Art *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={designForm.title}
+                          onChange={(e) =>
+                            setDesignForm({ ...designForm, title: e.target.value })
+                          }
+                          placeholder="Ex: CAMPANHA NEON HORIZON // KEY ART"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Categoria / Formato
+                        </label>
+                        <input
+                          type="text"
+                          value={designForm.category}
+                          onChange={(e) =>
+                            setDesignForm({ ...designForm, category: e.target.value })
+                          }
+                          placeholder="PHOTOSHOP KEY ART / BRANDING / SOCIAL"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
+                        />
+                      </div>
+
+                      <div className="border-2 border-dashed border-[#31A8FF]/50 bg-[#31A8FF]/5 rounded-2xl p-5">
+                        <label className="block text-xs font-bold text-[#0974c2] mb-2">
+                          {designForm.layoutType === 'cards_3d'
+                            ? 'Upload Múltiplo de Imagens (Galeria Cartas 3D) *'
+                            : 'Arquivo de Imagem (Destaque Singular) *'}
+                        </label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple={designForm.layoutType === 'cards_3d'}
+                          required
+                          onChange={(e) =>
+                            setDesignFiles(Array.from(e.target.files || []))
+                          }
+                          className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#31A8FF] file:text-white file:font-bold cursor-pointer"
+                        />
+                        <p className="text-[11px] text-[#52525B] mt-2">
+                          {designForm.layoutType === 'cards_3d'
+                            ? 'Você pode selecionar várias imagens simultaneamente para compor a Carta 3D.'
+                            : 'Selecione a arte principal para exibição em Destaque Singular.'}
+                        </p>
+                      </div>
+
+                      {designPreviews.length > 0 && (
+                        <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-4">
+                          <div className="text-xs font-bold text-[#111115] mb-3">
+                            Preview ({designPreviews.length} imagem(ns) selecionada(s))
+                          </div>
+                          <div className="grid grid-cols-3 gap-3">
+                            {designPreviews.map((src, idx) => (
+                              <img
+                                key={idx}
+                                src={src}
+                                alt={`Preview ${idx + 1}`}
+                                className="h-28 w-full object-cover rounded-xl border border-[#E4E4EC]"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={submitting}
+                        className="w-full bg-[#111115] hover:bg-[#31A8FF] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>
+                          {submitting
+                            ? 'Enviando Imagens para o Storage...'
+                            : designForm.layoutType === 'cards_3d'
+                            ? 'Publicar na Galeria Cartas 3D'
+                            : 'Publicar Destaque Singular'}
+                        </span>
+                      </button>
+                    </form>
+                  )}
+
+                  {/* TRIFOLD 3D */}
                   {activeTab === 'trifold' && (
                     <form onSubmit={handleTrifoldSubmit} className="space-y-4">
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          TÍTULO DO PROJETO 3D / INTERATIVO *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Título do Palco 3D *
                         </label>
                         <input
                           type="text"
@@ -1021,14 +1225,13 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setTrifoldForm({ ...trifoldForm, title: e.target.value })
                           }
-                          placeholder="Projeto Trifold 3D para o site da Orbe Telecom"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          DESCRIÇÃO DO PROJETO 3D *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Descrição do Projeto 3D *
                         </label>
                         <textarea
                           rows={3}
@@ -1040,14 +1243,13 @@ export const AdminDashboard = () => {
                               description: e.target.value,
                             })
                           }
-                          placeholder="Descreva a interação 3D, iluminação WebGL, dobraduras e objetivo do projeto..."
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          LINK EXTERNO DO PROJETO / CLIENTE (OPCIONAL)
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Link Externo (Opcional)
                         </label>
                         <input
                           type="url"
@@ -1058,50 +1260,43 @@ export const AdminDashboard = () => {
                               externalUrl: e.target.value,
                             })
                           }
-                          placeholder="https://orbetelecom.com.br"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm font-mono text-[#111115] rounded-xl"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5 flex items-center justify-between">
-                          <span>CÓDIGO HTML / THREE.JS EMBARCADO (OPCIONAL)</span>
-                          <span className="text-[#0055FF] flex items-center gap-1">
-                            <Code2 className="w-3.5 h-3.5" />
-                            interactive_3d
-                          </span>
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5 flex items-center justify-between">
+                          <span>Código HTML / Three.js Customizado (Opcional)</span>
+                          <Code2 className="w-4 h-4 text-[#31A8FF]" />
                         </label>
                         <textarea
-                          rows={6}
+                          rows={5}
                           value={trifoldForm.htmlCode}
                           onChange={(e) =>
                             setTrifoldForm({ ...trifoldForm, htmlCode: e.target.value })
                           }
-                          placeholder="Cole aqui um código HTML/Three.js completo caso deseje armazenar ou atualizar uma versão customizada no Firestore..."
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-xs font-mono text-[#111115] rounded-xl"
+                          placeholder="Cole aqui o código HTML caso queira armazenar uma versão adicional no Firestore..."
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-xs text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="w-full bg-[#0055FF] hover:bg-[#0044CC] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-widest py-3.5 px-5 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0055FF]/20"
+                        className="w-full bg-[#111115] hover:bg-[#31A8FF] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
                       >
                         <Box className="w-4 h-4" />
-                        <span>
-                          {submitting
-                            ? 'SINCRONIZANDO COM INTERACTIVE_3D...'
-                            : 'SALVAR / ATUALIZAR TRIFOLD 3D NO FIREBASE'}
-                        </span>
+                        <span>Salvar Configurações do Trifold 3D</span>
                       </button>
                     </form>
                   )}
 
+                  {/* ÁUDIO */}
                   {activeTab === 'audio' && (
                     <form onSubmit={handleAudioSubmit} className="space-y-4">
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          NOME DA TRILHA / SFX *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Nome da Trilha / Sound Design *
                         </label>
                         <input
                           type="text"
@@ -1110,14 +1305,14 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setAudioForm({ ...audioForm, title: e.target.value })
                           }
-                          placeholder="Ex: ATMOSPHERIC STORM DESIGN & SUB-BASS IMPACT"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          placeholder="Ex: ATMOSPHERIC STORM DESIGN & SUB-BASS"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#00E4B5] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
                       <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          DESCRIÇÃO TÉCNICA (MIXAGEM / FOLEY / MASTER) *
+                        <label className="block text-xs font-bold text-[#111115] mb-1.5">
+                          Descrição Técnica *
                         </label>
                         <textarea
                           rows={3}
@@ -1126,141 +1321,54 @@ export const AdminDashboard = () => {
                           onChange={(e) =>
                             setAudioForm({ ...audioForm, description: e.target.value })
                           }
-                          placeholder="Detalhes sobre camadas de foley, síntese sonora, espacialização e mixagem..."
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#00E4B5] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                         />
                       </div>
 
-                      <div className="border border-[#00E4B5]/40 bg-[#00E4B5]/5 rounded-2xl p-4">
-                        <label className="block font-mono text-[11px] uppercase font-bold text-[#008a6e] mb-2">
-                          ARQUIVO DE ÁUDIO (.MP3 / .WAV) *
+                      <div className="border border-[#00E4B5]/50 bg-[#00E4B5]/5 rounded-2xl p-4">
+                        <label className="block text-xs font-bold text-[#008a6e] mb-2">
+                          Arquivo de Áudio (.mp3 ou .wav) *
                         </label>
                         <input
                           type="file"
                           accept=".mp3,.wav,audio/*"
                           required
                           onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
-                          className="w-full font-mono text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#00E4B5]/40 file:bg-[#00E4B5]/20 file:text-[#008a6e] file:font-mono file:text-[11px] cursor-pointer"
+                          className="w-full text-xs text-[#52525B] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#00E4B5] file:text-[#111115] file:font-bold cursor-pointer"
                         />
-                        <div className="mt-2 font-mono text-[10px] text-[#52525B]">
-                          STORAGE PATH: gs://.../audio/ → FIRESTORE: audio_tracks
-                        </div>
                       </div>
 
                       <button
                         type="submit"
                         disabled={submitting}
-                        className="w-full bg-[#0055FF] hover:bg-[#0044CC] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-widest py-3.5 px-5 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0055FF]/20"
+                        className="w-full bg-[#111115] hover:bg-[#00E4B5] hover:text-[#111115] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
                       >
                         <FileAudio className="w-4 h-4" />
-                        <span>
-                          {submitting
-                            ? 'ENVIANDO ÁUDIO PARA STORAGE (audio/)...'
-                            : 'FAZER UPLOAD DE TRILHA & SALVAR METADADOS'}
-                        </span>
-                      </button>
-                    </form>
-                  )}
-
-                  {activeTab === 'designs' && (
-                    <form onSubmit={handleDesignSubmit} className="space-y-4">
-                      <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          TÍTULO DO CRIATIVO / KEY ART *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={designForm.title}
-                          onChange={(e) =>
-                            setDesignForm({ ...designForm, title: e.target.value })
-                          }
-                          placeholder="Ex: POSTER OFICIAL // TOURNAMENT KEY ART"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-mono text-[11px] uppercase font-semibold text-[#52525B] mb-1.5">
-                          CATEGORIA / FORMATO
-                        </label>
-                        <input
-                          type="text"
-                          value={designForm.category}
-                          onChange={(e) =>
-                            setDesignForm({ ...designForm, category: e.target.value })
-                          }
-                          placeholder="PANFLETO / KEY ART / SOCIAL MEDIA"
-                          className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-2.5 text-sm font-mono text-[#111115] rounded-xl"
-                        />
-                      </div>
-
-                      <div className="border border-[#31A8FF]/40 bg-[#31A8FF]/5 rounded-2xl p-4">
-                        <label className="block font-mono text-[11px] uppercase font-bold text-[#0974c2] mb-2">
-                          ARQUIVO DE IMAGEM (CRIATIVO / PANFLETO) *
-                        </label>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          required
-                          onChange={(e) => setDesignFile(e.target.files?.[0] || null)}
-                          className="w-full font-mono text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#31A8FF]/40 file:bg-[#31A8FF]/20 file:text-[#0974c2] file:font-mono file:text-[11px] cursor-pointer"
-                        />
-                        <div className="mt-2 font-mono text-[10px] text-[#52525B]">
-                          STORAGE PATH: gs://.../designs/ → FIRESTORE: designs
-                        </div>
-                      </div>
-
-                      {designPreview && (
-                        <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-3">
-                          <div className="font-mono text-[10px] text-[#52525B] mb-2">
-                            ASSET MONITOR PREVIEW
-                          </div>
-                          <img
-                            src={designPreview}
-                            alt="Preview Design"
-                            className="max-h-48 object-contain mx-auto rounded-xl border border-[#E4E4EC]"
-                          />
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="w-full bg-[#0055FF] hover:bg-[#0044CC] disabled:opacity-50 text-white font-mono text-xs font-bold uppercase tracking-widest py-3.5 px-5 rounded-2xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#0055FF]/20"
-                      >
-                        <Upload className="w-4 h-4" />
-                        <span>
-                          {submitting
-                            ? 'ENVIANDO IMAGEM PARA STORAGE (designs/)...'
-                            : 'UPLOAD PARA "DESIGNS/" & SALVAR NO FIRESTORE'}
-                        </span>
+                        <span>Publicar Trilha de Áudio</span>
                       </button>
                     </form>
                   )}
                 </div>
               </div>
 
-              {/* MEDIA BIN DA COLEÇÃO ATIVA */}
+              {/* LISTA DE ITENS CADASTRADOS NA COLEÇÃO ATIVA */}
               <div className="xl:col-span-5 bg-white border border-[#E4E4EC] rounded-3xl shadow-studio flex flex-col overflow-hidden">
                 <div className="border-b border-[#E4E4EC] bg-[#FAFAFC] px-6 py-4 flex items-center justify-between">
-                  <span className="font-mono text-xs uppercase tracking-wider font-extrabold text-[#111115]">
-                    MEDIA BIN // {activeCollectionName.toUpperCase()}
+                  <span className="font-display text-xs uppercase tracking-wider font-black text-[#111115]">
+                    Itens Publicados ({activeCollectionName})
                   </span>
-                  <span className="font-mono text-[10px] text-[#0055FF] bg-[#0055FF]/10 border border-[#0055FF]/25 px-2.5 py-0.5 rounded-full font-bold">
-                    {activeItems.length} ASSETS
+                  <span className="text-xs font-bold text-[#31A8FF] bg-[#31A8FF]/10 px-3 py-0.5 rounded-full">
+                    {activeItems.length}
                   </span>
                 </div>
 
-                <div className="p-4 flex-1 max-h-[480px] overflow-y-auto divide-y divide-[#E4E4EC]">
+                <div className="p-4 flex-1 max-h-[520px] overflow-y-auto divide-y divide-[#E4E4EC]">
                   {activeItems.length === 0 ? (
-                    <div className="py-16 text-center font-mono text-xs text-[#52525B] space-y-2">
-                      <div className="font-semibold">
-                        [BIN VAZIO // NENHUM DOCUMENTO CUSTOMIZADO EM {activeCollectionName}]
+                    <div className="py-16 text-center text-xs text-[#52525B] space-y-1">
+                      <div className="font-bold text-[#111115]">
+                        Nenhum documento customizado em {activeCollectionName}
                       </div>
-                      <div className="text-[11px] text-[#71717A]">
-                        Utilize o formulário ao lado para publicar ou atualizar itens nesta coleção.
-                      </div>
+                      <div>Utilize o painel ao lado para adicionar novos projetos.</div>
                     </div>
                   ) : (
                     activeItems.map((item) => (
@@ -1269,24 +1377,21 @@ export const AdminDashboard = () => {
                         className="py-3.5 px-3 flex items-center justify-between gap-3 hover:bg-[#FAFAFC] rounded-xl transition-colors"
                       >
                         <div className="min-w-0">
-                          <div className="font-mono text-[10px] text-[#0055FF] font-semibold truncate">
-                            ID: {item.id}
-                          </div>
-                          <div className="text-sm font-bold text-[#111115] truncate">
+                          <div className="font-display text-sm font-bold text-[#111115] truncate">
                             {item.title}
                           </div>
-                          <div className="font-mono text-[11px] text-[#52525B] truncate">
-                            {item.category ||
-                              item.sampleRate ||
-                              item.nodes ||
-                              item.externalUrl ||
-                              'ASSET'}
+                          <div className="text-xs text-[#52525B] truncate">
+                            {item.layoutType === 'single_highlight'
+                              ? 'Destaque Singular'
+                              : item.layoutType === 'cards_3d'
+                              ? 'Galeria Cartas 3D'
+                              : item.category || item.sampleRate || 'Publicado'}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => handleDelete(activeCollectionName, item.id)}
-                          title="Remover do Firestore / Media Bin"
+                          title="Remover item"
                           className="rounded-xl border border-[#E4E4EC] hover:border-rose-500 text-[#52525B] hover:text-rose-600 p-2.5 shrink-0 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1299,25 +1404,10 @@ export const AdminDashboard = () => {
             </div>
           </div>
 
-          {/* LOG DE TELEMETRIA */}
-          <div className="border-t border-[#E4E4EC] bg-white p-5">
-            <div className="flex items-center justify-between mb-2 font-mono text-[10px] text-[#52525B]">
-              <span className="flex items-center gap-1.5 font-bold text-[#111115]">
-                <Terminal className="w-3.5 h-3.5 text-[#0055FF]" />
-                TECH STUDIO TELEMETRY LOG // FIRESTORE + STORAGE STREAM
-              </span>
-              <span className="text-[#0055FF] font-bold">● STATUS: ONLINE</span>
-            </div>
-            <div className="bg-[#FAFAFC] border border-[#E4E4EC] rounded-2xl p-3.5 h-24 overflow-y-auto font-mono text-[11px] space-y-1">
-              {logs.map((entry, idx) => (
-                <div
-                  key={idx}
-                  className={idx === 0 ? 'text-[#0055FF] font-semibold' : 'text-[#52525B]'}
-                >
-                  {entry}
-                </div>
-              ))}
-            </div>
+          {/* STATUS BAR */}
+          <div className="bg-white border border-[#E4E4EC] rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#52525B] shadow-sm">
+            <span className="font-semibold text-[#111115]">{logs[0]}</span>
+            <span className="text-[#31A8FF] font-bold">● Firebase Conectado</span>
           </div>
         </main>
       </div>

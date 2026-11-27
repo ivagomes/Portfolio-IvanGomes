@@ -26,7 +26,7 @@ const generateRawPlateSvg = () =>
       <line x1="790" y1="530" x2="810" y2="530"/><line x1="800" y1="520" x2="800" y2="540"/>
     </g>
     <rect x="28" y="24" width="380" height="34" fill="#111115" opacity="0.75" rx="6"/>
-    <text x="42" y="46" fill="#ffffff" font-family="monospace" font-size="14" letter-spacing="2">ARRI ALEXA MINI LF // LOG-C3 RAW PLATE</text>
+    <text x="42" y="46" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="14" letter-spacing="1.5">ARRI ALEXA MINI LF // LOG-C3 RAW PLATE</text>
   </svg>`)}`;
 
 const generateVfxPlateSvg = () =>
@@ -40,7 +40,7 @@ const generateVfxPlateSvg = () =>
       </linearGradient>
       <radialGradient id="lightningGlow" cx="55%" cy="25%" r="50%">
         <stop offset="0%" stop-color="#9999FF" stop-opacity="0.65"/>
-        <stop offset="45%" stop-color="#0055FF" stop-opacity="0.22"/>
+        <stop offset="45%" stop-color="#31A8FF" stop-opacity="0.25"/>
         <stop offset="100%" stop-color="#050811" stop-opacity="0"/>
       </radialGradient>
       <linearGradient id="vfxGround" x1="0" y1="0" x2="0" y2="1">
@@ -74,7 +74,7 @@ const generateVfxPlateSvg = () =>
       <line x1="1120" y1="80" x2="1090" y2="230"/>
     </g>
     <rect x="840" y="24" width="412" height="34" fill="#111115" opacity="0.85" stroke="#9999FF" stroke-width="1.5" rx="6"/>
-    <text x="858" y="46" fill="#9999FF" font-family="monospace" font-size="14" letter-spacing="2">FINAL COMP // ACEScct + AE PURPLE PASS</text>
+    <text x="858" y="46" fill="#9999FF" font-family="sans-serif" font-weight="bold" font-size="14" letter-spacing="1.5">FINAL COMP // ACEScct + AE PURPLE PASS</text>
   </svg>`)}`;
 
 const generateDesignSvg = (title, badge, accentColor = "#31A8FF") => {
@@ -86,15 +86,15 @@ const generateDesignSvg = (title, badge, accentColor = "#31A8FF") => {
       <line x1="0" y1="80" x2="800" y2="80"/>
       <line x1="0" y1="920" x2="800" y2="920"/>
     </g>
-    <rect x="100" y="140" width="600" height="540" rx="24" fill="#FFFFFF" stroke="#E4E4EC" stroke-width="2"/>
-    <circle cx="400" cy="410" r="170" fill="${accentColor}" fill-opacity="0.08" stroke="${accentColor}" stroke-width="2.5"/>
+    <rect x="100" y="140" width="600" height="540" rx="28" fill="#FFFFFF" stroke="#E4E4EC" stroke-width="2"/>
+    <circle cx="400" cy="410" r="170" fill="${accentColor}" fill-opacity="0.1" stroke="${accentColor}" stroke-width="3"/>
     <circle cx="400" cy="410" r="95" fill="none" stroke="#111115" stroke-width="1.5" stroke-dasharray="8,6" stroke-opacity="0.35"/>
     <line x1="180" y1="410" x2="620" y2="410" stroke="${accentColor}" stroke-width="1.5" stroke-opacity="0.45"/>
     <line x1="400" y1="190" x2="400" y2="630" stroke="${accentColor}" stroke-width="1.5" stroke-opacity="0.45"/>
-    <rect x="100" y="720" width="165" height="32" rx="8" fill="${accentColor}"/>
-    <text x="116" y="741" fill="#FFFFFF" font-family="monospace" font-weight="bold" font-size="14">${badge}</text>
-    <text x="100" y="798" fill="#111115" font-family="sans-serif" font-weight="bold" font-size="34" letter-spacing="0.5">${title}</text>
-    <text x="100" y="838" fill="#52525B" font-family="monospace" font-size="15">KEY ART // PRINT &amp; DIGITAL CAMPAIGN // 300 DPI CMYK+RGB</text>
+    <rect x="100" y="720" width="175" height="34" rx="10" fill="${accentColor}"/>
+    <text x="118" y="742" fill="#FFFFFF" font-family="sans-serif" font-weight="bold" font-size="14">${badge}</text>
+    <text x="100" y="800" fill="#111115" font-family="sans-serif" font-weight="900" font-size="34" letter-spacing="0.5">${title}</text>
+    <text x="100" y="840" fill="#52525B" font-family="sans-serif" font-weight="600" font-size="15">PHOTOSHOP KEY ART // 300 DPI CMYK + RGB</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
@@ -149,7 +149,7 @@ export const INITIAL_PORTFOLIO_DATA = {
       id: "vid-01",
       title: "CYBERPUNK 2099 // TEASER OFICIAL & COMPOSIÇÃO NLE",
       description:
-        "Montagem rítmica frame-accurate, sound design diegético, speed ramping ótico e color grading ACEScct em DaVinci Resolve Studio & Premiere Pro.",
+        "Montagem rítmica frame-accurate, sound design diegético, speed ramping ótico e color grading ACEScct em Premiere Pro & DaVinci Resolve Studio.",
       category: "SCI-FI / TRAILER CUT",
       videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
       timecode: "TC 00:00:57:13",
@@ -185,7 +185,7 @@ export const INITIAL_PORTFOLIO_DATA = {
       rawImageUrl: generateRawPlateSvg(),
       vfxImageUrl: generateVfxPlateSvg(),
       timecode: "TC 00:02:14:19",
-      nodes: "42 Nodes // NukeX & After Effects",
+      nodes: "42 Nodes // After Effects & NukeX",
     },
   ],
   audio_tracks: [
@@ -213,21 +213,36 @@ export const INITIAL_PORTFOLIO_DATA = {
       id: "des-01",
       title: "NEON HORIZON // FESTIVAL KEY ART & POSTER",
       category: "KEY ART / PRINT",
+      layoutType: "cards_3d",
       imageUrl: generateDesignSvg("NEON HORIZON // KEY ART", "PS // CMYK+RGB", "#31A8FF"),
+      images: [
+        generateDesignSvg("NEON HORIZON // KEY ART", "PS // LAYER 01", "#31A8FF"),
+        generateDesignSvg("NEON HORIZON // VARIANT B", "PS // LAYER 02", "#EA77FF"),
+        generateDesignSvg("NEON HORIZON // TYPOGRAPHY", "PS // LAYER 03", "#9999FF"),
+      ],
       dimensions: "3508 x 4961 px (A3 300DPI)",
     },
     {
       id: "des-02",
       title: "REDLINE PROTOCOL // TOURNAMENT FLYER & SOCIAL KIT",
       category: "CAMPAIGN / SOCIAL",
+      layoutType: "cards_3d",
       imageUrl: generateDesignSvg("REDLINE PROTOCOL", "PR // CAMPAIGN", "#EA77FF"),
+      images: [
+        generateDesignSvg("REDLINE PROTOCOL", "PR // MASTER", "#EA77FF"),
+        generateDesignSvg("REDLINE SOCIAL KIT", "PS // STORIES", "#31A8FF"),
+      ],
       dimensions: "2160 x 2700 px (4:5 MASTER)",
     },
     {
       id: "des-03",
       title: "ANAMORPHIC LENS SERIES // TECHNICAL BROCHURE",
       category: "EDITORIAL / BRANDING",
+      layoutType: "single_highlight",
       imageUrl: generateDesignSvg("ANAMORPHIC OPTICS", "AE // LOOKDEV", "#9999FF"),
+      images: [
+        generateDesignSvg("ANAMORPHIC OPTICS", "AE // LOOKDEV", "#9999FF"),
+      ],
       dimensions: "2480 x 3508 px (A4 PRINT)",
     },
   ],
@@ -236,7 +251,7 @@ export const INITIAL_PORTFOLIO_DATA = {
       id: "trifold-orbe-01",
       title: "Projeto Trifold 3D para o site da Orbe Telecom",
       description:
-        "Experiência 3D interativa em WebGL / Three.js simulando um folheto Trifold físico de boas-vindas com física de curvatura de papel em tempo real, iluminação de estúdio ACES Filmic e alinhamento isométrico sincronizado ao scroll.",
+        "Role a página para abrir as dobradiças do folheto Trifold em tempo real. As folhas 3D respondem diretamente ao scroll scrubbing em um palco WebGL livre de bordas.",
       externalUrl: "https://orbetelecom.com.br",
       htmlCode: "",
     },

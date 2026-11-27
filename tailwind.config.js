@@ -14,7 +14,7 @@ export default {
           border: '#E4E4EC',
           text: '#111115',
           muted: '#52525B',
-          accent: '#0055FF',
+          accent: '#31A8FF',
         },
         adobe: {
           ps: '#31A8FF',
@@ -25,11 +25,12 @@ export default {
       },
       fontFamily: {
         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
-        mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'Monaco', 'monospace'],
+        display: ['Outfit', 'Inter', 'sans-serif'],
+        mono: ['Outfit', 'Inter', 'sans-serif'],
       },
       boxShadow: {
         'studio': '0 20px 50px -12px rgba(17, 17, 21, 0.07)',
-        'studio-hover': '0 30px 65px -15px rgba(0, 85, 255, 0.12)',
+        'studio-hover': '0 30px 65px -15px rgba(49, 168, 255, 0.16)',
       },
     },
   },
