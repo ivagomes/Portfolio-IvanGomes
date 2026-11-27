@@ -12,12 +12,11 @@ export const AudioDeckCard = ({ track, index }) => {
 
   const bars = Array.from({ length: 44 }, (_, i) => ((i * 17 + (index + 1) * 31) % 75) + 20);
 
-  const formatTimecode = (sec) => {
-    if (!sec || Number.isNaN(sec)) return "00:00:00:00";
+  const formatTime = (sec) => {
+    if (!sec || Number.isNaN(sec)) return '00:00';
     const mins = Math.floor(sec / 60);
     const secs = Math.floor(sec % 60);
-    const frames = Math.floor((sec % 1) * 24);
-    return `00:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}:${String(frames).padStart(2, "0")}`;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
   const togglePlay = () => {
@@ -29,7 +28,7 @@ export const AudioDeckCard = ({ track, index }) => {
     } else {
       el.play()
         .then(() => setIsPlaying(true))
-        .catch((err) => console.warn("[Studio Audio Deck] Playback blocked:", err));
+        .catch((err) => console.warn('[Audio] Playback blocked:', err));
     }
   };
 
@@ -87,36 +86,37 @@ export const AudioDeckCard = ({ track, index }) => {
 
       <div className="flex items-start justify-between gap-4 border-b border-[#E4E4EC] pb-4">
         <div>
-          <div className="flex items-center gap-2 font-mono text-[11px]">
-            <span className="bg-[#00E4B5]/15 text-[#008f70] border border-[#00E4B5]/40 px-2.5 py-0.5 rounded-full font-semibold">
-              AU // STEM A{index + 1}
-            </span>
-            <span className="text-[#52525B]">{track.sampleRate || "48kHz / 24-Bit PCM"}</span>
-          </div>
-          <h3 className="text-lg font-bold text-[#111115] mt-2 tracking-tight">{track.title}</h3>
+          <span className="inline-block bg-[#00E4B5]/15 text-[#008f70] border border-[#00E4B5]/40 px-3 py-0.5 rounded-full text-xs font-bold">
+            Faixa {String(index + 1).padStart(2, '0')}
+          </span>
+          <h3 className="font-display text-lg font-extrabold text-[#111115] mt-2 tracking-tight">
+            {track.title}
+          </h3>
         </div>
 
-        <div className="font-mono text-xs text-right shrink-0">
-          <div className={isPlaying ? "text-[#008f70] font-bold" : "text-[#52525B]"}>
-            {isPlaying ? "● PLAYING" : "■ STANDBY"}
+        <div className="text-xs font-bold text-right shrink-0">
+          <div className={isPlaying ? 'text-[#008f70]' : 'text-[#52525B]'}>
+            {isPlaying ? '● Tocando' : 'Pausado'}
           </div>
-          <div className="text-[11px] text-[#0055FF] mt-0.5">TC {formatTimecode(currentTime)}</div>
+          <div className="text-[11px] text-[#52525B] mt-0.5">
+            {formatTime(currentTime)} / {duration ? formatTime(duration) : '00:05'}
+          </div>
         </div>
       </div>
 
       <p className="text-sm text-[#52525B] leading-relaxed">{track.description}</p>
 
-      <div className="bg-[#FAFAFC] border border-[#E4E4EC] rounded-2xl p-4 space-y-3">
+      <div className="bg-[#FAFAFC] border border-[#E4E4EC] rounded-2xl p-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={togglePlay}
             className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl border transition-all ${
               isPlaying
-                ? "bg-[#111115] border-[#111115] text-white shadow-md"
-                : "bg-[#00E4B5] border-[#00E4B5] text-[#111115] hover:brightness-95 shadow-sm"
+                ? 'bg-[#111115] border-[#111115] text-white shadow-md'
+                : 'bg-[#00E4B5] border-[#00E4B5] text-[#111115] hover:brightness-95 shadow-sm'
             }`}
-            aria-label={isPlaying ? "Pause" : "Play"}
+            aria-label={isPlaying ? 'Pausar' : 'Reproduzir'}
           >
             {isPlaying ? (
               <Pause className="w-4 h-4 fill-current" />
@@ -128,7 +128,7 @@ export const AudioDeckCard = ({ track, index }) => {
           <div
             onClick={handleSeek}
             className="flex-1 h-11 flex items-center gap-[2px] cursor-pointer px-3 bg-white border border-[#E4E4EC] rounded-xl overflow-hidden"
-            title="Clique para navegar na trilha"
+            title="Clique para navegar na faixa"
           >
             {bars.map((height, idx) => {
               const isPassed = (idx / bars.length) * 100 <= progress;
@@ -137,7 +137,11 @@ export const AudioDeckCard = ({ track, index }) => {
                   key={idx}
                   style={{ height: `${height}%` }}
                   className={`flex-1 rounded-full transition-colors ${
-                    isPassed ? "bg-[#00E4B5]" : isPlaying ? "bg-[#111115]/35" : "bg-[#E4E4EC]"
+                    isPassed
+                      ? 'bg-[#00E4B5]'
+                      : isPlaying
+                      ? 'bg-[#111115]/35'
+                      : 'bg-[#E4E4EC]'
                   }`}
                 />
               );
@@ -148,7 +152,7 @@ export const AudioDeckCard = ({ track, index }) => {
             type="button"
             onClick={toggleMute}
             className="w-11 h-11 shrink-0 flex items-center justify-center border border-[#E4E4EC] bg-white hover:border-[#00E4B5] text-[#111115] rounded-xl transition-colors"
-            aria-label="Toggle Mute"
+            aria-label="Silenciar"
           >
             {isMuted ? (
               <VolumeX className="w-4 h-4 text-rose-500" />
@@ -156,29 +160,6 @@ export const AudioDeckCard = ({ track, index }) => {
               <Volume2 className="w-4 h-4 text-[#008f70]" />
             )}
           </button>
-        </div>
-
-        <div className="flex items-center justify-between font-mono text-[10px] text-[#52525B] pt-1">
-          <div className="flex items-center gap-2">
-            <span>L/R VU:</span>
-            <div className="flex items-center gap-0.5">
-              {Array.from({ length: 12 }).map((_, idx) => (
-                <span
-                  key={idx}
-                  className={`w-1.5 h-2 rounded-sm ${
-                    isPlaying
-                      ? idx < 8
-                        ? "bg-[#00E4B5]"
-                        : idx < 10
-                        ? "bg-amber-400"
-                        : "bg-rose-500"
-                      : "bg-[#E4E4EC]"
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-          <span>DUR: {duration ? formatTimecode(duration) : track.timecode || "TC 00:00:05:00"}</span>
         </div>
       </div>
     </motion.div>

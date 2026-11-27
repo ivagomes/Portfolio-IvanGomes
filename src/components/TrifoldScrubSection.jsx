@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
-import { ExternalLink, RotateCw, Sparkles } from 'lucide-react';
+import { ExternalLink, RotateCw } from 'lucide-react';
 
 const DEFAULT_TRIFOLD_TEXTURES = {
   capaExt: 'https://i.ibb.co/60pHycqW/FRENTE-TRIFOLD-DOBR-VEL-RECORTADO-05.jpg',
@@ -14,12 +14,11 @@ const DEFAULT_TRIFOLD_TEXTURES = {
 
 export const TrifoldScrubSection = ({ projectData }) => {
   const trackRef = useRef(null);
-  const canvasContainerRef = useRef(null);
+  const canvasStageRef = useRef(null);
 
   const [isFlipped, setIsFlipped] = useState(false);
   const [scrubPercentage, setScrubPercentage] = useState(0);
 
-  // Estado mutável lido a 60fps pelo render loop do Three.js
   const stateRef = useRef({
     progress: 0,
     targetProgress: 0,
@@ -33,15 +32,13 @@ export const TrifoldScrubSection = ({ projectData }) => {
     offset: ['start start', 'end end'],
   });
 
-  // Suavização física do scroll scrubbing
   const smoothScrub = useSpring(scrollYProgress, {
     stiffness: 110,
     damping: 26,
     restDelta: 0.0005,
   });
 
-  // Mapeia o scroll (0.04 -> 0.92) para a abertura completa (0 -> 1) do Trifold
-  const brochureOpenProgress = useTransform(smoothScrub, [0.04, 0.92], [0, 1]);
+  const brochureOpenProgress = useTransform(smoothScrub, [0.03, 0.92], [0, 1]);
 
   useEffect(() => {
     const unsubscribe = brochureOpenProgress.on('change', (val) => {
@@ -57,18 +54,18 @@ export const TrifoldScrubSection = ({ projectData }) => {
   }, [isFlipped]);
 
   useEffect(() => {
-    const container = canvasContainerRef.current;
+    const container = canvasStageRef.current;
     if (!container) return;
 
     const width = container.clientWidth || window.innerWidth;
-    const height = container.clientHeight || window.innerHeight;
+    const height = container.clientHeight || 560;
     const isMobile = width < 768;
 
-    // 1. CENA E CÂMERA (Fundo 100% transparente e solto na tela sem bordas)
+    // 1. CENA E CÂMERA (Fundo 100% transparente alpha: true e contido abaixo do bloco de texto)
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
-    const Z_FAR = isMobile ? 20.5 : 13.5;
-    camera.position.set(0, 0.25, Z_FAR);
+    const Z_FAR = isMobile ? 21.5 : 14.5;
+    camera.position.set(0, 0.1, Z_FAR);
     camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({
@@ -87,11 +84,14 @@ export const TrifoldScrubSection = ({ projectData }) => {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
 
+    renderer.domElement.style.pointerEvents = 'none';
+    renderer.domElement.style.display = 'block';
+
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // 2. ILUMINAÇÃO DE ESTÚDIO ADOBE CREATIVE WHITE
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.35);
+    // 2. ILUMINAÇÃO LIMPA
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.4);
     scene.add(ambientLight);
 
     const keyLight = new THREE.SpotLight(0xffffff, 2.3);
@@ -106,14 +106,14 @@ export const TrifoldScrubSection = ({ projectData }) => {
     fillLight.position.set(-8, 4, 9);
     scene.add(fillLight);
 
-    const rimLight = new THREE.SpotLight(0x9999ff, 3.0);
+    const rimLight = new THREE.SpotLight(0x9999ff, 2.8);
     rimLight.position.set(-6, 6, -6);
     rimLight.lookAt(0, 0, 0);
     scene.add(rimLight);
 
-    // Coletor invisível de sombra projetada no fundo branco gelo
+    // Sombra suave projetada no fundo sem cortar nas bordas
     const shadowCatcherGeo = new THREE.PlaneGeometry(36, 36);
-    const shadowCatcherMat = new THREE.ShadowMaterial({ opacity: 0.1 });
+    const shadowCatcherMat = new THREE.ShadowMaterial({ opacity: 0.09 });
     const shadowCatcher = new THREE.Mesh(shadowCatcherGeo, shadowCatcherMat);
     shadowCatcher.position.z = -1.8;
     shadowCatcher.receiveShadow = true;
@@ -217,22 +217,19 @@ export const TrifoldScrubSection = ({ projectData }) => {
     const rightClosedAng = -Math.PI;
     const rightOpenAng = -0.1;
 
-    // 4. RENDER LOOP GUIADO 100% PELO SCROLL SCRUBBING
+    // 4. RENDER LOOP GUIADO PELO SCROLL SCRUBBING
     let animFrameId;
     const animate = () => {
       animFrameId = requestAnimationFrame(animate);
 
       const st = stateRef.current;
 
-      // A. Interpolação da variável progress ditada pelo scrollYProgress (0 a 1)
       st.progress += (st.targetProgress - st.progress) * 0.12;
       const progress = st.progress;
 
-      // B. Abertura da aba esquerda (hingeLeft)
       const p1 = Math.min(progress * 1.6, 1);
       hingeLeft.rotation.y = leftClosedAng - p1 * (leftClosedAng - leftOpenAng);
 
-      // C. Abertura da aba direita (hingeRight)
       let p2 = 0;
       if (progress > 0.4) {
         p2 = Math.min((progress - 0.4) * 1.66, 1);
@@ -241,7 +238,6 @@ export const TrifoldScrubSection = ({ projectData }) => {
 
       hingeLeft.position.z = 0.06 * (1 - p1);
 
-      // D. Curvatura orgânica das folhas ao abrir no scroll
       let bendLeft = 0;
       if (p1 < 0.5) bendLeft = 0.35 * (1 - p1 * 2);
       else bendLeft = -0.05 * ((p1 - 0.5) * 2);
@@ -251,16 +247,14 @@ export const TrifoldScrubSection = ({ projectData }) => {
       if (p2 > 0.8) bendRight = -0.03 * ((p2 - 0.8) * 5);
       applyBend(rightPanel, bendRight);
 
-      // E. Alinhamento tridimensional dinâmico durante o scrub + botão Girar (Verso)
       const targetFlipRot = st.isFlipped ? Math.PI : 0;
-      const subtleIsoAngleY = (1 - progress) * 0.28;
+      const subtleIsoAngleY = (1 - progress) * 0.24;
       const desiredRotY = targetFlipRot + (st.isFlipped ? -subtleIsoAngleY : subtleIsoAngleY);
       st.rotationY += (desiredRotY - st.rotationY) * 0.08;
       brochure.rotation.y = st.rotationY;
 
-      // Inclinação suave que nivela conforme o panfleto se abre para leitura
-      const desiredRotX = -0.42 * (1 - progress) - 0.04;
-      const desiredRotZ = -0.1 * (1 - progress);
+      const desiredRotX = -0.36 * (1 - progress) - 0.03;
+      const desiredRotZ = -0.08 * (1 - progress);
       brochure.rotation.x += (desiredRotX - brochure.rotation.x) * 0.1;
       brochure.rotation.z += (desiredRotZ - brochure.rotation.z) * 0.1;
 
@@ -272,10 +266,10 @@ export const TrifoldScrubSection = ({ projectData }) => {
     const handleResize = () => {
       if (!container) return;
       const newW = container.clientWidth || window.innerWidth;
-      const newH = container.clientHeight || window.innerHeight;
+      const newH = container.clientHeight || 560;
       const mobileNow = newW < 768;
       camera.aspect = newW / newH;
-      camera.position.z = mobileNow ? 20.5 : 13.5;
+      camera.position.z = mobileNow ? 21.5 : 14.5;
       camera.updateProjectionMatrix();
       renderer.setSize(newW, newH);
     };
@@ -295,14 +289,14 @@ export const TrifoldScrubSection = ({ projectData }) => {
   }, []);
 
   return (
-    /* SCROLL TRACK: height: 300vh e position: relative */
+    /* SCROLL TRACK: 300vh para que o bloco inteiro (Texto + Canvas) trave até o Trifold abrir 100% */
     <section
-      id="trifold-3d-stage"
+      id="trifold-stage"
       ref={trackRef}
       style={{ height: '300vh', position: 'relative' }}
       className="w-full select-none"
     >
-      {/* STICKY CONTAINER: position: sticky, top: 0, height: 100vh, width: 100%, overflow: visible */}
+      {/* STICKY CONTAINER: Bloco inteiro (Texto no topo + Canvas 3D logo abaixo, sem sobreposição) */}
       <div
         style={{
           position: 'sticky',
@@ -311,40 +305,47 @@ export const TrifoldScrubSection = ({ projectData }) => {
           width: '100%',
           overflow: 'visible',
         }}
-        className="flex flex-col justify-between pointer-events-none"
+        className="flex flex-col justify-between pt-20 pb-6"
       >
-        {/* Cabeçalho Flutuante Solto (Sem caixa ou borda que corte o 3D) */}
-        <div className="max-w-7xl w-full mx-auto px-4 lg:px-8 pt-20 sm:pt-24 z-20 flex flex-col md:flex-row md:items-end justify-between gap-4 pointer-events-auto">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#9999FF]/20 border border-[#9999FF]/40 text-xs font-semibold text-[#4848d6]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>AFTER EFFECTS &amp; WEBGL 3D // PINNED SCROLL SCRUBBING</span>
-            </div>
-            <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#111115]">
-              {projectData?.title || 'Projeto Trifold 3D para o site da Orbe Telecom'}
-            </h2>
-            <p className="text-sm sm:text-base text-[#52525B] max-w-xl leading-relaxed">
-              {projectData?.description ||
-                'Role a página para abrir as dobradiças do folheto Trifold em tempo real. As folhas 3D respondem diretamente à velocidade do seu scroll.'}
-            </p>
-          </div>
+        {/* 1. BLOCO DE TEXTO CENTRALIZADO NO TOPO (Fora da área do Canvas 3D, sem sobreposição) */}
+        <div className="max-w-4xl w-full mx-auto px-4 lg:px-8 text-center space-y-2.5 z-20 shrink-0">
+          <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-[#111115]">
+            {projectData?.title || 'Guia de Boas-Vindas — Orbe Telecom'}
+          </h2>
+          <p className="text-sm sm:text-base text-[#52525B] max-w-2xl mx-auto leading-relaxed">
+            {projectData?.description ||
+              'Apresentação editorial interativa desenvolvida para a experiência de boas-vindas dos clientes Orbe Telecom.'}
+          </p>
+        </div>
 
-          <div className="flex items-center gap-3 self-start md:self-end">
+        {/* 2. ÁREA DO CANVAS 3D LOGO ABAIXO DO TEXTO (overflow: visible e pointer-events-none no canvas) */}
+        <div
+          style={{ overflow: 'visible' }}
+          className="relative flex-1 w-full min-h-[360px] flex items-center justify-center my-1"
+        >
+          <div
+            ref={canvasStageRef}
+            style={{ overflow: 'visible' }}
+            className="w-full h-full pointer-events-none"
+          />
+
+          {/* Controles discretos laterais (apenas esses botões têm pointer-events-auto) */}
+          <div className="absolute right-4 sm:right-8 bottom-4 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 z-30 flex sm:flex-col items-center gap-2.5 pointer-events-auto">
             <button
               type="button"
               onClick={() => setIsFlipped((prev) => !prev)}
-              className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-studio border ${
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold transition-all shadow-studio border ${
                 isFlipped
-                  ? 'bg-[#9999FF] border-[#9999FF] text-[#111115]'
+                  ? 'bg-[#111115] border-[#111115] text-white'
                   : 'bg-white/90 backdrop-blur-md border-[#E4E4EC] text-[#111115] hover:border-[#9999FF]'
               }`}
             >
               <RotateCw
-                className={`w-4 h-4 transition-transform duration-500 ${
+                className={`w-3.5 h-3.5 transition-transform duration-500 ${
                   isFlipped ? 'rotate-180' : ''
                 }`}
               />
-              <span>{isFlipped ? 'Ver Frente' : 'Girar Verso'}</span>
+              <span>{isFlipped ? 'Ver Frente' : 'Ver Verso'}</span>
             </button>
 
             {projectData?.externalUrl && (
@@ -354,39 +355,20 @@ export const TrifoldScrubSection = ({ projectData }) => {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white/90 backdrop-blur-md border border-[#E4E4EC] hover:border-[#31A8FF] text-xs font-bold text-[#111115] hover:text-[#31A8FF] transition-colors shadow-studio"
               >
-                <span>Orbe Telecom</span>
+                <span>Visitar Projeto</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             )}
           </div>
         </div>
 
-        {/* CANVAS THREE.JS EM TELA CHEIA (Solto sem bordas e com overflow visible) */}
-        <div
-          ref={canvasContainerRef}
-          style={{ overflow: 'visible' }}
-          className="absolute inset-0 w-full h-full z-10 pointer-events-none"
-        />
-
-        {/* Indicador Inferior de Progresso do Scroll Scrubbing */}
-        <div className="max-w-md w-[90%] mx-auto pb-8 z-20 pointer-events-auto">
-          <div className="bg-white/90 backdrop-blur-xl border border-[#E4E4EC] rounded-full px-5 py-3 shadow-studio flex items-center justify-between gap-4">
-            <span className="text-xs font-bold text-[#111115] whitespace-nowrap">
-              {scrubPercentage < 15
-                ? 'ROLE PARA ABRIR O TRIFOLD'
-                : scrubPercentage < 95
-                ? 'ABRINDO DOBRADIÇAS 3D...'
-                : 'TRIFOLD 100% ABERTO'}
-            </span>
-            <div className="flex-1 h-2 bg-[#F3F4F8] rounded-full overflow-hidden">
-              <motion.div
-                style={{ width: `${scrubPercentage}%` }}
-                className="h-full bg-gradient-to-r from-[#9999FF] via-[#EA77FF] to-[#31A8FF] rounded-full"
-              />
-            </div>
-            <span className="font-display text-xs font-black text-[#31A8FF] w-10 text-right">
-              {scrubPercentage}%
-            </span>
+        {/* 3. BARRA SUTIL DE PROGRESSO DE ABERTURA NA BASE */}
+        <div className="max-w-xs w-[80%] mx-auto z-20 shrink-0 pointer-events-none">
+          <div className="h-1.5 w-full bg-[#E4E4EC]/80 rounded-full overflow-hidden">
+            <motion.div
+              style={{ width: `${scrubPercentage}%` }}
+              className="h-full bg-gradient-to-r from-[#31A8FF] via-[#EA77FF] to-[#9999FF] rounded-full"
+            />
           </div>
         </div>
       </div>

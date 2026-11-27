@@ -25,8 +25,6 @@ const generateRawPlateSvg = () =>
       <line x1="480" y1="530" x2="500" y2="530"/><line x1="490" y1="520" x2="490" y2="540"/>
       <line x1="790" y1="530" x2="810" y2="530"/><line x1="800" y1="520" x2="800" y2="540"/>
     </g>
-    <rect x="28" y="24" width="380" height="34" fill="#111115" opacity="0.75" rx="6"/>
-    <text x="42" y="46" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="14" letter-spacing="1.5">ARRI ALEXA MINI LF // LOG-C3 RAW PLATE</text>
   </svg>`)}`;
 
 const generateVfxPlateSvg = () =>
@@ -73,8 +71,6 @@ const generateVfxPlateSvg = () =>
       <line x1="920" y1="170" x2="890" y2="320"/>
       <line x1="1120" y1="80" x2="1090" y2="230"/>
     </g>
-    <rect x="840" y="24" width="412" height="34" fill="#111115" opacity="0.85" stroke="#9999FF" stroke-width="1.5" rx="6"/>
-    <text x="858" y="46" fill="#9999FF" font-family="sans-serif" font-weight="bold" font-size="14" letter-spacing="1.5">FINAL COMP // ACEScct + AE PURPLE PASS</text>
   </svg>`)}`;
 
 const generateDesignSvg = (title, badge, accentColor = "#31A8FF") => {
@@ -94,7 +90,7 @@ const generateDesignSvg = (title, badge, accentColor = "#31A8FF") => {
     <rect x="100" y="720" width="175" height="34" rx="10" fill="${accentColor}"/>
     <text x="118" y="742" fill="#FFFFFF" font-family="sans-serif" font-weight="bold" font-size="14">${badge}</text>
     <text x="100" y="800" fill="#111115" font-family="sans-serif" font-weight="900" font-size="34" letter-spacing="0.5">${title}</text>
-    <text x="100" y="840" fill="#52525B" font-family="sans-serif" font-weight="600" font-size="15">PHOTOSHOP KEY ART // 300 DPI CMYK + RGB</text>
+    <text x="100" y="840" fill="#52525B" font-family="sans-serif" font-weight="600" font-size="15">DIREÇÃO DE ARTE &amp; IDENTIDADE VISUAL</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
@@ -147,111 +143,111 @@ export const INITIAL_PORTFOLIO_DATA = {
   videos: [
     {
       id: "vid-01",
-      title: "CYBERPUNK 2099 // TEASER OFICIAL & COMPOSIÇÃO NLE",
+      title: "Cyberpunk 2099 — Teaser Oficial",
       description:
-        "Montagem rítmica frame-accurate, sound design diegético, speed ramping ótico e color grading ACEScct em Premiere Pro & DaVinci Resolve Studio.",
-      category: "SCI-FI / TRAILER CUT",
+        "Montagem rítmica, sound design diegético, speed ramping e finalização cinematográfica.",
+      category: "Trailer & Cinema",
+      format: "horizontal",
       videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
-      timecode: "TC 00:00:57:13",
-      codec: "ProRes 4444 XQ // 24fps",
+      timecode: "00:00:57",
     },
     {
       id: "vid-02",
-      title: "HYPERCAR COMMERCIAL // MOTION & SPEED RAMP",
+      title: "Hypercar Commercial — Motion & Speed",
       description:
-        "Edição comercial de alta energia com transições invisíveis por whip-pan, tracking 3D de HUD automotivo e finalização HDR.",
-      category: "COMMERCIAL / AUTOMOTIVE",
+        "Edição comercial de alta energia com transições fluidas e finalização HDR.",
+      category: "Publicidade",
+      format: "horizontal",
       videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
-      timecode: "TC 00:00:15:08",
-      codec: "ARRIRAW // 4K DCI",
+      timecode: "00:00:15",
     },
     {
       id: "vid-03",
-      title: "SHOWREEL 2026 // VFX, MOTION GRAPHICS & COLOR",
+      title: "Showreel — Direção Visual & Cor",
       description:
-        "Compilado master de projetos publicitários, videoclipes e cinema digital com breakdown de layers e passes de render.",
-      category: "MASTER REEL",
+        "Compilado de projetos publicitários, videoclipes e cinema digital.",
+      category: "Showreel",
+      format: "horizontal",
       videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
-      timecode: "TC 00:01:24:02",
-      codec: "DNxHR 444 // 16-Bit",
+      timecode: "00:01:24",
     },
   ],
   vfx_projects: [
     {
       id: "vfx-storm-01",
-      title: "EFEITO DE TEMPESTADE // ATMOSPHERIC STORM & LIGHTNING COMP",
+      title: "Tempestade Atmosférica & Iluminação",
       description:
-        "Substituição de céu em Log-C, simulação de relâmpagos volumétricos, partículas de chuva 3D, neblina atmosférica e reflexão especular no asfalto molhado.",
+        "Substituição de céu, simulação de relâmpagos volumétricos, partículas de chuva e ambientação dramática.",
       rawImageUrl: generateRawPlateSvg(),
       vfxImageUrl: generateVfxPlateSvg(),
-      timecode: "TC 00:02:14:19",
-      nodes: "42 Nodes // After Effects & NukeX",
+      timecode: "00:02:14",
+      nodes: "Composição Digital & Color Grading",
     },
   ],
   audio_tracks: [
     {
       id: "aud-01",
-      title: "SUB-BASS BRAAM & ATMOSPHERIC TENSION DRONE",
+      title: "Sub-Bass Impact & Ambiência Cinemática",
       description:
-        "Camada de impacto cinemático LFE combinada com sintetizador granular para transições de suspense e trailers sci-fi.",
+        "Camada de impacto sonoro combinada com texturas atmosféricas para transições de suspense e trailers.",
       audioUrl: generateSynthWav(98, 5),
-      timecode: "TC 00:00:05:00",
-      sampleRate: "96kHz / 24-Bit PCM",
+      timecode: "00:00:05",
+      sampleRate: "96kHz / 24-Bit",
     },
     {
       id: "aud-02",
-      title: "CYBERNETIC WHOOSH & GLITCH TELEMETRY SFX",
+      title: "Transições Sci-Fi & Design Sonoro",
       description:
-        "Foley sci-fi desenhado para interfaces holográficas, HUDs táticos e cortes rápidos em sequências de ação.",
+        "Foley e síntese sonora desenhados para interfaces, movimento e cortes dinâmicos.",
       audioUrl: generateSynthWav(220, 4),
-      timecode: "TC 00:00:04:00",
-      sampleRate: "48kHz / 32-Bit Float",
+      timecode: "00:00:04",
+      sampleRate: "48kHz / 32-Bit",
     },
   ],
   designs: [
     {
       id: "des-01",
-      title: "NEON HORIZON // FESTIVAL KEY ART & POSTER",
-      category: "KEY ART / PRINT",
+      title: "Neon Horizon — Key Art & Poster",
+      category: "Identidade Visual",
       layoutType: "cards_3d",
-      imageUrl: generateDesignSvg("NEON HORIZON // KEY ART", "PS // CMYK+RGB", "#31A8FF"),
+      imageUrl: generateDesignSvg("NEON HORIZON", "IDENTIDADE", "#31A8FF"),
       images: [
-        generateDesignSvg("NEON HORIZON // KEY ART", "PS // LAYER 01", "#31A8FF"),
-        generateDesignSvg("NEON HORIZON // VARIANT B", "PS // LAYER 02", "#EA77FF"),
-        generateDesignSvg("NEON HORIZON // TYPOGRAPHY", "PS // LAYER 03", "#9999FF"),
+        generateDesignSvg("NEON HORIZON", "IDENTIDADE", "#31A8FF"),
+        generateDesignSvg("NEON HORIZON II", "VARIAÇÃO", "#EA77FF"),
+        generateDesignSvg("NEON HORIZON III", "TIPOGRAFIA", "#9999FF"),
       ],
-      dimensions: "3508 x 4961 px (A3 300DPI)",
+      dimensions: "Campanha Visual & Impresso",
     },
     {
       id: "des-02",
-      title: "REDLINE PROTOCOL // TOURNAMENT FLYER & SOCIAL KIT",
-      category: "CAMPAIGN / SOCIAL",
+      title: "Redline Protocol — Campanha & Social",
+      category: "Campanha Digital",
       layoutType: "cards_3d",
-      imageUrl: generateDesignSvg("REDLINE PROTOCOL", "PR // CAMPAIGN", "#EA77FF"),
+      imageUrl: generateDesignSvg("REDLINE PROTOCOL", "CAMPANHA", "#EA77FF"),
       images: [
-        generateDesignSvg("REDLINE PROTOCOL", "PR // MASTER", "#EA77FF"),
-        generateDesignSvg("REDLINE SOCIAL KIT", "PS // STORIES", "#31A8FF"),
+        generateDesignSvg("REDLINE PROTOCOL", "CAMPANHA", "#EA77FF"),
+        generateDesignSvg("REDLINE KIT", "SOCIAL", "#31A8FF"),
       ],
-      dimensions: "2160 x 2700 px (4:5 MASTER)",
+      dimensions: "Direção de Arte Digital",
     },
     {
       id: "des-03",
-      title: "ANAMORPHIC LENS SERIES // TECHNICAL BROCHURE",
-      category: "EDITORIAL / BRANDING",
+      title: "Anamorphic Series — Editorial",
+      category: "Editorial & Branding",
       layoutType: "single_highlight",
-      imageUrl: generateDesignSvg("ANAMORPHIC OPTICS", "AE // LOOKDEV", "#9999FF"),
+      imageUrl: generateDesignSvg("ANAMORPHIC OPTICS", "EDITORIAL", "#9999FF"),
       images: [
-        generateDesignSvg("ANAMORPHIC OPTICS", "AE // LOOKDEV", "#9999FF"),
+        generateDesignSvg("ANAMORPHIC OPTICS", "EDITORIAL", "#9999FF"),
       ],
-      dimensions: "2480 x 3508 px (A4 PRINT)",
+      dimensions: "Catálogo & Direção Criativa",
     },
   ],
   interactive_3d: [
     {
       id: "trifold-orbe-01",
-      title: "Projeto Trifold 3D para o site da Orbe Telecom",
+      title: "Guia de Boas-Vindas — Orbe Telecom",
       description:
-        "Role a página para abrir as dobradiças do folheto Trifold em tempo real. As folhas 3D respondem diretamente ao scroll scrubbing em um palco WebGL livre de bordas.",
+        "Apresentação editorial interativa desenvolvida para a experiência de boas-vindas dos clientes Orbe Telecom.",
       externalUrl: "https://orbetelecom.com.br",
       htmlCode: "",
     },
@@ -297,6 +293,22 @@ export const removeLocalCollectionItem = (collectionName, id) => {
   window.dispatchEvent(new Event("nle-local-store-updated"));
 };
 
+export const isVerticalVideoItem = (video) => {
+  if (!video) return false;
+  if (video.format === "vertical" || video.format === "9:16") return true;
+  if (video.format === "horizontal" || video.format === "16:9") return false;
+  const url = (video.videoUrl || "").toLowerCase();
+  if (
+    url.includes("/shorts/") ||
+    url.includes("/reel/") ||
+    url.includes("/reels/") ||
+    url.includes("tiktok.com")
+  ) {
+    return true;
+  }
+  return false;
+};
+
 export const parseVideoEmbed = (url) => {
   if (!url) return { type: "direct", platform: "file", src: "" };
   const trimmed = url.trim();
@@ -305,9 +317,10 @@ export const parseVideoEmbed = (url) => {
     /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   );
   if (ytMatch) {
+    const isShorts = trimmed.toLowerCase().includes("/shorts/");
     return {
       type: "iframe",
-      platform: "youtube",
+      platform: isShorts ? "youtube_shorts" : "youtube",
       src: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0&modestbranding=1`,
     };
   }
