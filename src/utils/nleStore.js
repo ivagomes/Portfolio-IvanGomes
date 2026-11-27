@@ -293,6 +293,37 @@ export const removeLocalCollectionItem = (collectionName, id) => {
   window.dispatchEvent(new Event("nle-local-store-updated"));
 };
 
+export const updateLocalCollectionItem = (collectionName, id, updates) => {
+  const store = getLocalCollections();
+  store[collectionName] = (store[collectionName] || []).map((item) =>
+    item.id === id ? { ...item, ...updates, updatedAt: new Date().toISOString() } : item
+  );
+  localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(store));
+  window.dispatchEvent(new Event("nle-local-store-updated"));
+};
+
+export const reorderLocalCollectionItems = (collectionName, orderedIds) => {
+  const store = getLocalCollections();
+  const list = store[collectionName] || [];
+  const orderMap = new Map(orderedIds.map((id, idx) => [id, idx]));
+  store[collectionName] = list
+    .map((item) =>
+      orderMap.has(item.id) ? { ...item, order: orderMap.get(item.id) } : item
+    )
+    .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
+  localStorage.setItem(LOCAL_STORE_KEY, JSON.stringify(store));
+  window.dispatchEvent(new Event("nle-local-store-updated"));
+};
+
+export const sortByOrder = (items = []) => {
+  return [...items].sort((a, b) => {
+    const orderA = typeof a.order === "number" ? a.order : Number.MAX_SAFE_INTEGER;
+    const orderB = typeof b.order === "number" ? b.order : Number.MAX_SAFE_INTEGER;
+    if (orderA !== orderB) return orderA - orderB;
+    return 0;
+  });
+};
+
 export const isVerticalVideoItem = (video) => {
   if (!video) return false;
   if (video.format === "vertical" || video.format === "9:16") return true;

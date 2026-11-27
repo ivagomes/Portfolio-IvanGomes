@@ -3,6 +3,22 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ReactCompareSlider, ReactCompareSliderImage } from 'react-compare-slider';
 import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
   addDoc,
   collection,
   deleteDoc,
@@ -11,6 +27,8 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
@@ -24,17 +42,20 @@ import {
   FileVideo,
   Film,
   FolderOpen,
+  GripVertical,
   HardDrive,
   Image,
   Layers,
   Link2,
   LogOut,
   Monitor,
+  Pencil,
   Smartphone,
   Sparkles,
   Trash2,
   Upload,
   Volume2,
+  X,
 } from 'lucide-react';
 import { db, isFirebaseConfigured, storage } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +64,9 @@ import {
   getLocalCollections,
   isVerticalVideoItem,
   removeLocalCollectionItem,
+  reorderLocalCollectionItems,
+  sortByOrder,
+  updateLocalCollectionItem,
 } from '../utils/nleStore';
 
 const INGEST_CHANNELS = [
@@ -120,6 +144,95 @@ const compressImageFile = (file, maxWidth = 1280, quality = 0.82) =>
     img.src = objUrl;
   });
 
+const SortablePublishedItem = ({
+  item,
+  activeTab,
+  isEditing,
+  onEdit,
+  onDelete,
+}) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: item.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 30 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`py-3 px-3 flex items-center justify-between gap-2.5 rounded-2xl border transition-colors ${
+        isDragging
+          ? 'bg-white border-[#31A8FF] shadow-lg'
+          : isEditing
+          ? 'bg-[#31A8FF]/8 border-[#31A8FF]'
+          : 'bg-white border-transparent hover:bg-[#FAFAFC] hover:border-[#E4E4EC]'
+      }`}
+    >
+      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          title="Arrastar para reordenar"
+          className="p-1.5 rounded-lg text-[#52525B] hover:text-[#111115] hover:bg-[#F3F4F8] cursor-grab active:cursor-grabbing shrink-0 touch-none"
+        >
+          <GripVertical className="w-4 h-4" />
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-sm font-bold text-[#111115] truncate">
+            {item.title}
+          </div>
+          <div className="text-xs text-[#52525B] truncate">
+            {activeTab === 'videos'
+              ? isVerticalVideoItem(item)
+                ? 'Vertical (9:16) • Linha 1'
+                : 'Horizontal (16:9) • Linha 2'
+              : item.layoutType === 'single_highlight'
+              ? 'Destaque Singular'
+              : item.layoutType === 'cards_3d'
+              ? 'Galeria em Leque 3D'
+              : item.category || 'Publicado'}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onEdit(item)}
+          title="Editar item"
+          className={`rounded-xl border p-2 transition-colors ${
+            isEditing
+              ? 'border-[#31A8FF] bg-[#31A8FF] text-white'
+              : 'border-[#E4E4EC] hover:border-[#31A8FF] text-[#52525B] hover:text-[#31A8FF]'
+          }`}
+        >
+          <Pencil className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onDelete(item.id)}
+          title="Remover item"
+          className="rounded-xl border border-[#E4E4EC] hover:border-rose-500 text-[#52525B] hover:text-rose-600 p-2 transition-colors"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+};
+
 export const AdminDashboard = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -127,6 +240,7 @@ export const AdminDashboard = () => {
   const [activeTab, setActiveTab] = useState('videos');
   const [submitting, setSubmitting] = useState(false);
   const [alert, setAlert] = useState(null);
+  const [editingItem, setEditingItem] = useState(null); // { collection, item } | null
   const [logs, setLogs] = useState([
     `[${new Date().toLocaleTimeString()}] Painel Administrativo Inicializado`,
   ]);
@@ -138,19 +252,19 @@ export const AdminDashboard = () => {
     designs: [],
   });
 
-  // PILAR 2: Vídeos com seletor de Formato Vertical (9:16) ou Horizontal (16:9) + Link ou Upload Direto
-  const [videoSourceMode, setVideoSourceMode] = useState('upload'); // 'upload' | 'link'
+  // Vídeos
+  const [videoSourceMode, setVideoSourceMode] = useState('upload');
   const [videoFile, setVideoFile] = useState(null);
   const [videoForm, setVideoForm] = useState({
     title: '',
     description: '',
     category: 'Produção Audiovisual',
-    format: 'horizontal', // 'vertical' (9:16) | 'horizontal' (16:9)
+    format: 'horizontal',
     videoUrl: '',
     timecode: '00:00:57',
   });
 
-  // VFX Antes/Depois
+  // VFX
   const [vfxForm, setVfxForm] = useState({
     title: '',
     description: '',
@@ -161,11 +275,11 @@ export const AdminDashboard = () => {
   const [rawPreview, setRawPreview] = useState('');
   const [vfxPreview, setVfxPreview] = useState('');
 
-  // Design Gráfico
+  // Design
   const [designForm, setDesignForm] = useState({
     title: '',
     category: 'Direção de Arte',
-    layoutType: 'cards_3d', // 'cards_3d' | 'single_highlight'
+    layoutType: 'cards_3d',
   });
   const [designFiles, setDesignFiles] = useState([]);
   const [designPreviews, setDesignPreviews] = useState([]);
@@ -186,6 +300,11 @@ export const AdminDashboard = () => {
     sampleRate: '48kHz / 24-Bit',
   });
   const [audioFile, setAudioFile] = useState(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
 
   const appendLog = (msg) => {
     const time = new Date().toLocaleTimeString();
@@ -225,7 +344,13 @@ export const AdminDashboard = () => {
   const fetchAllCollections = async () => {
     const local = getLocalCollections();
     if (!isFirebaseConfigured) {
-      setCollectionsData(local);
+      setCollectionsData({
+        videos: sortByOrder(local.videos),
+        vfx_projects: sortByOrder(local.vfx_projects),
+        interactive_3d: sortByOrder(local.interactive_3d),
+        audio_tracks: sortByOrder(local.audio_tracks),
+        designs: sortByOrder(local.designs),
+      });
       return;
     }
     try {
@@ -250,19 +375,31 @@ export const AdminDashboard = () => {
         })
       );
       setCollectionsData({
-        videos: [...(remote.videos || []), ...(local.videos || [])],
-        vfx_projects: [...(remote.vfx_projects || []), ...(local.vfx_projects || [])],
-        interactive_3d: [
+        videos: sortByOrder([...(remote.videos || []), ...(local.videos || [])]),
+        vfx_projects: sortByOrder([
+          ...(remote.vfx_projects || []),
+          ...(local.vfx_projects || []),
+        ]),
+        interactive_3d: sortByOrder([
           ...(remote.interactive_3d || []),
           ...(local.interactive_3d || []),
-        ],
-        audio_tracks: [...(remote.audio_tracks || []), ...(local.audio_tracks || [])],
-        designs: [...(remote.designs || []), ...(local.designs || [])],
+        ]),
+        audio_tracks: sortByOrder([
+          ...(remote.audio_tracks || []),
+          ...(local.audio_tracks || []),
+        ]),
+        designs: sortByOrder([...(remote.designs || []), ...(local.designs || [])]),
       });
       appendLog('Dados sincronizados com o Firebase Firestore.');
     } catch (err) {
       appendLog(`Modo local ativado: ${err.message}`);
-      setCollectionsData(local);
+      setCollectionsData({
+        videos: sortByOrder(local.videos),
+        vfx_projects: sortByOrder(local.vfx_projects),
+        interactive_3d: sortByOrder(local.interactive_3d),
+        audio_tracks: sortByOrder(local.audio_tracks),
+        designs: sortByOrder(local.designs),
+      });
     }
   };
 
@@ -270,32 +407,191 @@ export const AdminDashboard = () => {
     fetchAllCollections();
   }, []);
 
-  // HANDLER: VÍDEOS (Vertical 9:16 ou Horizontal 16:9 + Upload Direto ou Link)
+  const resetForms = () => {
+    setEditingItem(null);
+    setVideoFile(null);
+    setVideoSourceMode('upload');
+    setVideoForm({
+      title: '',
+      description: '',
+      category: 'Produção Audiovisual',
+      format: 'horizontal',
+      videoUrl: '',
+      timecode: '00:00:57',
+    });
+    setVfxForm({
+      title: '',
+      description: '',
+      nodes: 'Composição Digital & Color Grading',
+    });
+    setRawFile(null);
+    setVfxFile(null);
+    setDesignForm({
+      title: '',
+      category: 'Direção de Arte',
+      layoutType: 'cards_3d',
+    });
+    setDesignFiles([]);
+    setAudioForm({ title: '', description: '', sampleRate: '48kHz / 24-Bit' });
+    setAudioFile(null);
+  };
+
+  const activeCollectionName =
+    activeTab === 'videos'
+      ? 'videos'
+      : activeTab === 'vfx'
+      ? 'vfx_projects'
+      : activeTab === 'trifold'
+      ? 'interactive_3d'
+      : activeTab === 'audio'
+      ? 'audio_tracks'
+      : 'designs';
+
+  const activeItems = collectionsData[activeCollectionName] || [];
+
+  const handleStartEdit = (item) => {
+    setAlert(null);
+    setEditingItem({ collection: activeCollectionName, item });
+
+    if (activeTab === 'videos') {
+      const detectedFormat = isVerticalVideoItem(item) ? 'vertical' : 'horizontal';
+      setVideoSourceMode(item.sourceType === 'upload' ? 'upload' : 'link');
+      setVideoFile(null);
+      setVideoForm({
+        title: item.title || '',
+        description: item.description || '',
+        category: item.category || 'Produção Audiovisual',
+        format: detectedFormat,
+        videoUrl: item.videoUrl || '',
+        timecode: item.timecode || '00:00:57',
+      });
+    } else if (activeTab === 'designs') {
+      setDesignFiles([]);
+      setDesignForm({
+        title: item.title || '',
+        category: item.category || 'Direção de Arte',
+        layoutType: item.layoutType || 'cards_3d',
+      });
+    } else if (activeTab === 'vfx') {
+      setRawFile(null);
+      setVfxFile(null);
+      setVfxForm({
+        title: item.title || '',
+        description: item.description || '',
+        nodes: item.nodes || 'Composição Digital & Color Grading',
+      });
+    } else if (activeTab === 'trifold') {
+      setTrifoldForm({
+        title: item.title || '',
+        description: item.description || '',
+        externalUrl: item.externalUrl || '',
+        htmlCode: item.htmlCode || '',
+      });
+    } else if (activeTab === 'audio') {
+      setAudioFile(null);
+      setAudioForm({
+        title: item.title || '',
+        description: item.description || '',
+        sampleRate: item.sampleRate || '48kHz / 24-Bit',
+      });
+    }
+
+    appendLog(`Editando "${item.title}" em ${activeCollectionName}.`);
+  };
+
+  // DRAG & DROP: Reordena itens e salva o campo `order` no Firestore / LocalStore
+  const handleDragEnd = async (event) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = activeItems.findIndex((i) => i.id === active.id);
+    const newIndex = activeItems.findIndex((i) => i.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(activeItems, oldIndex, newIndex).map((item, idx) => ({
+      ...item,
+      order: idx,
+    }));
+
+    setCollectionsData((prev) => ({
+      ...prev,
+      [activeCollectionName]: reordered,
+    }));
+
+    try {
+      const localIds = reordered
+        .filter((i) => String(i.id).startsWith('local-'))
+        .map((i) => i.id);
+      if (localIds.length > 0) {
+        reorderLocalCollectionItems(activeCollectionName, localIds);
+      }
+
+      if (isFirebaseConfigured) {
+        const remoteItems = reordered.filter(
+          (i) => !String(i.id).startsWith('local-')
+        );
+        if (remoteItems.length > 0) {
+          const batch = writeBatch(db);
+          remoteItems.forEach((item) => {
+            batch.update(doc(db, activeCollectionName, item.id), {
+              order: item.order,
+            });
+          });
+          await batch.commit();
+        }
+      }
+      appendLog(`Ordem de exibição atualizada em ${activeCollectionName}.`);
+      setAlert({
+        type: 'success',
+        text: 'Nova ordem de exibição salva e aplicada na vitrine!',
+      });
+    } catch (err) {
+      appendLog(`Erro ao salvar reordenação: ${err.message}`);
+      setAlert({
+        type: 'error',
+        text: `Falha ao salvar a nova ordem: ${err.message}`,
+      });
+    }
+  };
+
+  // HANDLER: VÍDEOS (Criação ou Edição Completa)
   const handleVideoSubmit = async (e) => {
     e.preventDefault();
-    if (videoSourceMode === 'upload' && !videoFile) {
-      setAlert({
-        type: 'error',
-        text: 'Selecione um arquivo de vídeo (.mp4 ou .webm) para enviar.',
-      });
-      return;
-    }
-    if (videoSourceMode === 'link' && !videoForm.videoUrl.trim()) {
-      setAlert({
-        type: 'error',
-        text: 'Informe a URL do vídeo.',
-      });
-      return;
+    const isEditingThis =
+      editingItem && editingItem.collection === 'videos';
+
+    if (!isEditingThis) {
+      if (videoSourceMode === 'upload' && !videoFile) {
+        setAlert({
+          type: 'error',
+          text: 'Selecione um arquivo de vídeo (.mp4 ou .webm) para enviar.',
+        });
+        return;
+      }
+      if (videoSourceMode === 'link' && !videoForm.videoUrl.trim()) {
+        setAlert({
+          type: 'error',
+          text: 'Informe a URL do vídeo.',
+        });
+        return;
+      }
     }
 
     setSubmitting(true);
     setAlert(null);
 
     try {
-      let finalVideoUrl = videoForm.videoUrl.trim();
+      let finalVideoUrl =
+        videoSourceMode === 'link' && videoForm.videoUrl.trim()
+          ? videoForm.videoUrl.trim()
+          : isEditingThis
+          ? editingItem.item.videoUrl
+          : '';
+      let finalFileName = isEditingThis ? editingItem.item.fileName || null : null;
 
       if (videoSourceMode === 'upload' && videoFile) {
-        appendLog(`Enviando vídeo "${videoFile.name}" (${videoForm.format})...`);
+        appendLog(`Enviando novo vídeo "${videoFile.name}" (${videoForm.format})...`);
+        finalFileName = videoFile.name;
         if (isFirebaseConfigured) {
           const ts = Date.now();
           const safeName = videoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -312,45 +608,70 @@ export const AdminDashboard = () => {
         }
       }
 
-      const payload = {
-        title: videoForm.title.trim(),
-        description: videoForm.description.trim(),
-        category: videoForm.category.trim() || 'Produção Audiovisual',
-        format: videoForm.format, // 'vertical' | 'horizontal'
-        videoUrl: finalVideoUrl,
-        sourceType: videoSourceMode,
-        fileName: videoFile ? videoFile.name : null,
-        timecode: videoForm.timecode.trim() || '00:00:57',
-        createdAt: serverTimestamp(),
-      };
+      if (isEditingThis) {
+        const updatePayload = {
+          title: videoForm.title.trim(),
+          description: videoForm.description.trim(),
+          category: videoForm.category.trim() || 'Produção Audiovisual',
+          format: videoForm.format,
+          videoUrl: finalVideoUrl,
+          sourceType: videoFile ? 'upload' : videoSourceMode,
+          fileName: finalFileName,
+          timecode: videoForm.timecode.trim() || '00:00:57',
+        };
 
-      if (isFirebaseConfigured) {
-        try {
-          await addDoc(collection(db, 'videos'), payload);
-        } catch {
+        if (
+          String(editingItem.item.id).startsWith('local-') ||
+          !isFirebaseConfigured
+        ) {
+          updateLocalCollectionItem('videos', editingItem.item.id, updatePayload);
+        } else {
+          await updateDoc(doc(db, 'videos', editingItem.item.id), {
+            ...updatePayload,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        appendLog(`Vídeo "${updatePayload.title}" atualizado com sucesso.`);
+        setAlert({
+          type: 'success',
+          text: 'Vídeo atualizado no Firestore com sucesso!',
+        });
+      } else {
+        const payload = {
+          title: videoForm.title.trim(),
+          description: videoForm.description.trim(),
+          category: videoForm.category.trim() || 'Produção Audiovisual',
+          format: videoForm.format,
+          videoUrl: finalVideoUrl,
+          sourceType: videoSourceMode,
+          fileName: finalFileName,
+          timecode: videoForm.timecode.trim() || '00:00:57',
+          order: 0,
+          createdAt: serverTimestamp(),
+        };
+
+        if (isFirebaseConfigured) {
+          try {
+            await addDoc(collection(db, 'videos'), payload);
+          } catch {
+            addLocalCollectionItem('videos', payload);
+          }
+        } else {
           addLocalCollectionItem('videos', payload);
         }
-      } else {
-        addLocalCollectionItem('videos', payload);
+
+        setAlert({
+          type: 'success',
+          text:
+            videoForm.format === 'vertical'
+              ? 'Vídeo Vertical (9:16) publicado na Linha 1!'
+              : 'Vídeo Horizontal (16:9) publicado na Linha 2!',
+        });
       }
 
-      setVideoForm({
-        title: '',
-        description: '',
-        category: 'Produção Audiovisual',
-        format: videoForm.format,
-        videoUrl: '',
-        timecode: '00:00:57',
-      });
-      setVideoFile(null);
+      resetForms();
       e.target.reset();
-      setAlert({
-        type: 'success',
-        text:
-          videoForm.format === 'vertical'
-            ? 'Vídeo Vertical (9:16) publicado na Linha 1 (Grid de 3 colunas)!'
-            : 'Vídeo Horizontal (16:9) publicado na Linha 2 (Cinema largura total)!',
-      });
       await fetchAllCollections();
     } catch (err) {
       setAlert({ type: 'error', text: `Falha ao salvar vídeo: ${err.message}` });
@@ -359,10 +680,13 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: VFX
+  // HANDLER: VFX (Criação ou Edição)
   const handleVfxSubmit = async (e) => {
     e.preventDefault();
-    if (!rawFile || !vfxFile) {
+    const isEditingThis =
+      editingItem && editingItem.collection === 'vfx_projects';
+
+    if (!isEditingThis && (!rawFile || !vfxFile)) {
       setAlert({
         type: 'error',
         text: 'Selecione as duas imagens: Antes (Sem Efeito) e Depois (Com Efeito).',
@@ -372,77 +696,84 @@ export const AdminDashboard = () => {
     setSubmitting(true);
     setAlert(null);
     try {
-      let rawImageUrl = '';
-      let vfxImageUrl = '';
-      if (isFirebaseConfigured) {
-        const ts = Date.now();
-        const slug = vfxForm.title
-          .toLowerCase()
-          .replace(/[^a-z0-9]/g, '_')
-          .slice(0, 32);
-        try {
-          const rawRef = ref(storage, `vfx_images/${ts}_${slug}_raw_${rawFile.name}`);
-          const vfxRef = ref(storage, `vfx_images/${ts}_${slug}_vfx_${vfxFile.name}`);
-          const [rawSnap, vfxSnap] = await Promise.all([
-            uploadBytes(rawRef, rawFile),
-            uploadBytes(vfxRef, vfxFile),
-          ]);
-          [rawImageUrl, vfxImageUrl] = await Promise.all([
-            getDownloadURL(rawSnap.ref),
-            getDownloadURL(vfxSnap.ref),
-          ]);
-        } catch {
-          [rawImageUrl, vfxImageUrl] = await Promise.all([
-            compressImageFile(rawFile),
-            compressImageFile(vfxFile),
-          ]);
+      let rawImageUrl = isEditingThis ? editingItem.item.rawImageUrl : '';
+      let vfxImageUrl = isEditingThis ? editingItem.item.vfxImageUrl : '';
+
+      const ts = Date.now();
+      const slug = vfxForm.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '_')
+        .slice(0, 32);
+
+      if (rawFile) {
+        if (isFirebaseConfigured) {
+          try {
+            const rawRef = ref(storage, `vfx_images/${ts}_${slug}_raw_${rawFile.name}`);
+            const rawSnap = await uploadBytes(rawRef, rawFile);
+            rawImageUrl = await getDownloadURL(rawSnap.ref);
+          } catch {
+            rawImageUrl = await compressImageFile(rawFile);
+          }
+        } else {
+          rawImageUrl = await fileToDataUrl(rawFile);
         }
-        try {
-          await addDoc(collection(db, 'vfx_projects'), {
-            title: vfxForm.title.trim(),
-            description: vfxForm.description.trim(),
-            nodes: vfxForm.nodes.trim() || 'Composição Digital',
-            rawImageUrl,
-            vfxImageUrl,
-            timecode: '00:01:12',
-            createdAt: serverTimestamp(),
-          });
-        } catch {
-          addLocalCollectionItem('vfx_projects', {
-            title: vfxForm.title.trim(),
-            description: vfxForm.description.trim(),
-            nodes: vfxForm.nodes.trim() || 'Composição Digital',
-            rawImageUrl,
-            vfxImageUrl,
-            timecode: '00:01:12',
-          });
-        }
-      } else {
-        [rawImageUrl, vfxImageUrl] = await Promise.all([
-          fileToDataUrl(rawFile),
-          fileToDataUrl(vfxFile),
-        ]);
-        addLocalCollectionItem('vfx_projects', {
-          title: vfxForm.title.trim(),
-          description: vfxForm.description.trim(),
-          nodes: vfxForm.nodes.trim() || 'Composição Digital',
-          rawImageUrl,
-          vfxImageUrl,
-          timecode: '00:01:12',
-        });
       }
-      setVfxForm({
-        title: '',
-        description: '',
-        nodes: 'Composição Digital & Color Grading',
-      });
-      setRawFile(null);
-      setVfxFile(null);
+
+      if (vfxFile) {
+        if (isFirebaseConfigured) {
+          try {
+            const vfxRef = ref(storage, `vfx_images/${ts}_${slug}_vfx_${vfxFile.name}`);
+            const vfxSnap = await uploadBytes(vfxRef, vfxFile);
+            vfxImageUrl = await getDownloadURL(vfxSnap.ref);
+          } catch {
+            vfxImageUrl = await compressImageFile(vfxFile);
+          }
+        } else {
+          vfxImageUrl = await fileToDataUrl(vfxFile);
+        }
+      }
+
+      const payload = {
+        title: vfxForm.title.trim(),
+        description: vfxForm.description.trim(),
+        nodes: vfxForm.nodes.trim() || 'Composição Digital',
+        rawImageUrl,
+        vfxImageUrl,
+        timecode: '00:01:12',
+      };
+
+      if (isEditingThis) {
+        if (
+          String(editingItem.item.id).startsWith('local-') ||
+          !isFirebaseConfigured
+        ) {
+          updateLocalCollectionItem('vfx_projects', editingItem.item.id, payload);
+        } else {
+          await updateDoc(doc(db, 'vfx_projects', editingItem.item.id), {
+            ...payload,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        setAlert({ type: 'success', text: 'Projeto VFX atualizado com sucesso!' });
+      } else {
+        if (isFirebaseConfigured) {
+          try {
+            await addDoc(collection(db, 'vfx_projects'), {
+              ...payload,
+              order: 0,
+              createdAt: serverTimestamp(),
+            });
+          } catch {
+            addLocalCollectionItem('vfx_projects', payload);
+          }
+        } else {
+          addLocalCollectionItem('vfx_projects', payload);
+        }
+        setAlert({ type: 'success', text: 'Comparativo VFX publicado com sucesso!' });
+      }
+
+      resetForms();
       e.target.reset();
-      setAlert({
-        type: 'success',
-        text: 'Comparativo VFX publicado com sucesso!',
-      });
       await fetchAllCollections();
     } catch (err) {
       setAlert({ type: 'error', text: `Erro no upload de VFX: ${err.message}` });
@@ -451,10 +782,13 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: DESIGN
+  // HANDLER: DESIGN (Criação ou Edição)
   const handleDesignSubmit = async (e) => {
     e.preventDefault();
-    if (!designFiles || designFiles.length === 0) {
+    const isEditingThis =
+      editingItem && editingItem.collection === 'designs';
+
+    if (!isEditingThis && (!designFiles || designFiles.length === 0)) {
       setAlert({
         type: 'error',
         text: 'Selecione pelo menos uma imagem para o projeto de Design.',
@@ -466,24 +800,29 @@ export const AdminDashboard = () => {
     setAlert(null);
 
     try {
-      const uploadedUrls = [];
-      const ts = Date.now();
+      let uploadedUrls = isEditingThis
+        ? editingItem.item.images || [editingItem.item.imageUrl]
+        : [];
 
-      for (let i = 0; i < designFiles.length; i++) {
-        const file = designFiles[i];
-        let url = '';
-        if (isFirebaseConfigured) {
-          try {
-            const designRef = ref(storage, `designs/${ts}_${i}_${file.name}`);
-            const snap = await uploadBytes(designRef, file);
-            url = await getDownloadURL(snap.ref);
-          } catch {
+      if (designFiles && designFiles.length > 0) {
+        uploadedUrls = [];
+        const ts = Date.now();
+        for (let i = 0; i < designFiles.length; i++) {
+          const file = designFiles[i];
+          let url = '';
+          if (isFirebaseConfigured) {
+            try {
+              const designRef = ref(storage, `designs/${ts}_${i}_${file.name}`);
+              const snap = await uploadBytes(designRef, file);
+              url = await getDownloadURL(snap.ref);
+            } catch {
+              url = await compressImageFile(file);
+            }
+          } else {
             url = await compressImageFile(file);
           }
-        } else {
-          url = await compressImageFile(file);
+          uploadedUrls.push(url);
         }
-        uploadedUrls.push(url);
       }
 
       const payload = {
@@ -496,30 +835,40 @@ export const AdminDashboard = () => {
           designForm.layoutType === 'cards_3d'
             ? `${uploadedUrls.length} imagem(ns)`
             : 'Destaque Individual',
-        createdAt: serverTimestamp(),
       };
 
-      if (isFirebaseConfigured) {
-        try {
-          await addDoc(collection(db, 'designs'), payload);
-        } catch {
+      if (isEditingThis) {
+        if (
+          String(editingItem.item.id).startsWith('local-') ||
+          !isFirebaseConfigured
+        ) {
+          updateLocalCollectionItem('designs', editingItem.item.id, payload);
+        } else {
+          await updateDoc(doc(db, 'designs', editingItem.item.id), {
+            ...payload,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        setAlert({ type: 'success', text: 'Projeto de Design atualizado com sucesso!' });
+      } else {
+        if (isFirebaseConfigured) {
+          try {
+            await addDoc(collection(db, 'designs'), {
+              ...payload,
+              order: 0,
+              createdAt: serverTimestamp(),
+            });
+          } catch {
+            addLocalCollectionItem('designs', payload);
+          }
+        } else {
           addLocalCollectionItem('designs', payload);
         }
-      } else {
-        addLocalCollectionItem('designs', payload);
+        setAlert({ type: 'success', text: 'Projeto de Design publicado com sucesso!' });
       }
 
-      setDesignForm({
-        title: '',
-        category: 'Direção de Arte',
-        layoutType: 'cards_3d',
-      });
-      setDesignFiles([]);
+      resetForms();
       e.target.reset();
-      setAlert({
-        type: 'success',
-        text: 'Projeto de Design publicado com sucesso!',
-      });
       await fetchAllCollections();
     } catch (err) {
       setAlert({ type: 'error', text: `Erro no upload de design: ${err.message}` });
@@ -528,9 +877,11 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: TRIFOLD 3D
+  // HANDLER: TRIFOLD 3D (Criação ou Edição)
   const handleTrifoldSubmit = async (e) => {
     e.preventDefault();
+    const isEditingThis =
+      editingItem && editingItem.collection === 'interactive_3d';
     setSubmitting(true);
     setAlert(null);
     try {
@@ -540,20 +891,38 @@ export const AdminDashboard = () => {
         externalUrl: trifoldForm.externalUrl.trim(),
         htmlCode: trifoldForm.htmlCode,
         category: 'Apresentação 3D',
-        createdAt: serverTimestamp(),
       };
-      if (isFirebaseConfigured) {
+
+      if (isEditingThis) {
+        if (
+          String(editingItem.item.id).startsWith('local-') ||
+          !isFirebaseConfigured
+        ) {
+          updateLocalCollectionItem('interactive_3d', editingItem.item.id, payload);
+        } else {
+          await updateDoc(doc(db, 'interactive_3d', editingItem.item.id), {
+            ...payload,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } else if (isFirebaseConfigured) {
         try {
-          await addDoc(collection(db, 'interactive_3d'), payload);
+          await addDoc(collection(db, 'interactive_3d'), {
+            ...payload,
+            order: 0,
+            createdAt: serverTimestamp(),
+          });
         } catch {
           addLocalCollectionItem('interactive_3d', payload);
         }
       } else {
         addLocalCollectionItem('interactive_3d', payload);
       }
+
+      setEditingItem(null);
       setAlert({
         type: 'success',
-        text: 'Apresentação Trifold 3D atualizada com sucesso!',
+        text: 'Apresentação Trifold 3D salva com sucesso!',
       });
       await fetchAllCollections();
     } catch (err) {
@@ -563,10 +932,13 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: ÁUDIO
+  // HANDLER: ÁUDIO (Criação ou Edição)
   const handleAudioSubmit = async (e) => {
     e.preventDefault();
-    if (!audioFile) {
+    const isEditingThis =
+      editingItem && editingItem.collection === 'audio_tracks';
+
+    if (!isEditingThis && !audioFile) {
       setAlert({
         type: 'error',
         text: 'Selecione um arquivo de áudio (.mp3 ou .wav).',
@@ -576,54 +948,66 @@ export const AdminDashboard = () => {
     setSubmitting(true);
     setAlert(null);
     try {
-      let audioUrl = '';
-      if (isFirebaseConfigured) {
-        const ts = Date.now();
-        try {
-          const audioRef = ref(storage, `audio/${ts}_${audioFile.name}`);
-          const snap = await uploadBytes(audioRef, audioFile);
-          audioUrl = await getDownloadURL(snap.ref);
-        } catch {
+      let audioUrl = isEditingThis ? editingItem.item.audioUrl : '';
+      let fileName = isEditingThis ? editingItem.item.fileName : '';
+
+      if (audioFile) {
+        fileName = audioFile.name;
+        if (isFirebaseConfigured) {
+          const ts = Date.now();
+          try {
+            const audioRef = ref(storage, `audio/${ts}_${audioFile.name}`);
+            const snap = await uploadBytes(audioRef, audioFile);
+            audioUrl = await getDownloadURL(snap.ref);
+          } catch {
+            audioUrl = await fileToDataUrl(audioFile);
+          }
+        } else {
           audioUrl = await fileToDataUrl(audioFile);
         }
-        try {
-          await addDoc(collection(db, 'audio_tracks'), {
-            title: audioForm.title.trim(),
-            description: audioForm.description.trim(),
-            sampleRate: audioForm.sampleRate.trim() || '48kHz / 24-Bit',
-            fileName: audioFile.name,
-            audioUrl,
-            timecode: '00:00:32',
-            createdAt: serverTimestamp(),
-          });
-        } catch {
-          addLocalCollectionItem('audio_tracks', {
-            title: audioForm.title.trim(),
-            description: audioForm.description.trim(),
-            sampleRate: audioForm.sampleRate.trim() || '48kHz / 24-Bit',
-            fileName: audioFile.name,
-            audioUrl,
-            timecode: '00:00:32',
+      }
+
+      const payload = {
+        title: audioForm.title.trim(),
+        description: audioForm.description.trim(),
+        sampleRate: audioForm.sampleRate.trim() || '48kHz / 24-Bit',
+        fileName,
+        audioUrl,
+        timecode: '00:00:32',
+      };
+
+      if (isEditingThis) {
+        if (
+          String(editingItem.item.id).startsWith('local-') ||
+          !isFirebaseConfigured
+        ) {
+          updateLocalCollectionItem('audio_tracks', editingItem.item.id, payload);
+        } else {
+          await updateDoc(doc(db, 'audio_tracks', editingItem.item.id), {
+            ...payload,
+            updatedAt: serverTimestamp(),
           });
         }
+        setAlert({ type: 'success', text: 'Faixa de áudio atualizada com sucesso!' });
       } else {
-        audioUrl = await fileToDataUrl(audioFile);
-        addLocalCollectionItem('audio_tracks', {
-          title: audioForm.title.trim(),
-          description: audioForm.description.trim(),
-          sampleRate: audioForm.sampleRate.trim() || '48kHz / 24-Bit',
-          fileName: audioFile.name,
-          audioUrl,
-          timecode: '00:00:32',
-        });
+        if (isFirebaseConfigured) {
+          try {
+            await addDoc(collection(db, 'audio_tracks'), {
+              ...payload,
+              order: 0,
+              createdAt: serverTimestamp(),
+            });
+          } catch {
+            addLocalCollectionItem('audio_tracks', payload);
+          }
+        } else {
+          addLocalCollectionItem('audio_tracks', payload);
+        }
+        setAlert({ type: 'success', text: 'Faixa de áudio publicada com sucesso!' });
       }
-      setAudioForm({ title: '', description: '', sampleRate: '48kHz / 24-Bit' });
-      setAudioFile(null);
+
+      resetForms();
       e.target.reset();
-      setAlert({
-        type: 'success',
-        text: 'Faixa de áudio publicada com sucesso!',
-      });
       await fetchAllCollections();
     } catch (err) {
       setAlert({ type: 'error', text: `Erro no upload de áudio: ${err.message}` });
@@ -634,11 +1018,15 @@ export const AdminDashboard = () => {
 
   const handleDelete = async (collectionName, id) => {
     try {
+      if (editingItem && editingItem.item.id === id) {
+        resetForms();
+      }
       if (String(id).startsWith('local-') || !isFirebaseConfigured) {
         removeLocalCollectionItem(collectionName, id);
       } else {
         await deleteDoc(doc(db, collectionName, id));
       }
+      appendLog(`Item removido de ${collectionName}.`);
       await fetchAllCollections();
     } catch (err) {
       appendLog(`Erro ao remover item: ${err.message}`);
@@ -650,18 +1038,8 @@ export const AdminDashboard = () => {
     navigate('/login');
   };
 
-  const activeCollectionName =
-    activeTab === 'videos'
-      ? 'videos'
-      : activeTab === 'vfx'
-      ? 'vfx_projects'
-      : activeTab === 'trifold'
-      ? 'interactive_3d'
-      : activeTab === 'audio'
-      ? 'audio_tracks'
-      : 'designs';
-
-  const activeItems = collectionsData[activeCollectionName] || [];
+  const isEditingCurrentTab =
+    editingItem && editingItem.collection === activeCollectionName;
 
   return (
     <div className="min-h-screen bg-[#FAFAFC] text-[#111115] font-sans flex flex-col">
@@ -718,6 +1096,7 @@ export const AdminDashboard = () => {
                     onClick={() => {
                       setActiveTab(ch.id);
                       setAlert(null);
+                      resetForms();
                     }}
                     className={`w-full text-left px-6 py-4 transition-all flex items-start justify-between border-l-4 ${
                       isActive
@@ -749,13 +1128,13 @@ export const AdminDashboard = () => {
             <div className="flex items-center justify-between font-bold text-[#111115]">
               <span className="flex items-center gap-1.5">
                 <HardDrive className="w-4 h-4 text-[#31A8FF]" />
-                Firebase Storage
+                CRUD &amp; Reordenação
               </span>
-              <span className="text-[#31A8FF]">Online</span>
+              <span className="text-[#31A8FF]">Ativo</span>
             </div>
             <p className="text-[11px]">
-              Vídeos Verticais (9:16) são organizados na Linha 1 (Grid 3 colunas) e Horizontais
-              (16:9) na Linha 2 (Cinema w-full).
+              Arraste os itens na lista ao lado para reordenar ou clique no lápis para editar
+              título, formato e mídia.
             </p>
           </div>
         </aside>
@@ -794,28 +1173,40 @@ export const AdminDashboard = () => {
 
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
               <div className="xl:col-span-7 bg-white border border-[#E4E4EC] rounded-3xl shadow-studio overflow-hidden">
-                <div className="border-b border-[#E4E4EC] bg-[#FAFAFC] px-6 py-4 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <Activity className="w-4 h-4 text-[#31A8FF]" />
-                    <h2 className="font-display text-sm font-black uppercase tracking-wide text-[#111115]">
-                      {activeTab === 'videos' &&
-                        'Publicar Vídeo — Vertical (9:16) ou Horizontal (16:9)'}
-                      {activeTab === 'designs' &&
-                        'Publicar Design — Leque 3D ou Destaque Individual'}
-                      {activeTab === 'vfx' &&
-                        'Publicar Comparativo VFX — Antes & Depois'}
-                      {activeTab === 'trifold' &&
-                        'Configurar Apresentação Trifold 3D'}
-                      {activeTab === 'audio' && 'Publicar Faixa de Áudio'}
+                <div className="border-b border-[#E4E4EC] bg-[#FAFAFC] px-6 py-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Activity className="w-4 h-4 text-[#31A8FF] shrink-0" />
+                    <h2 className="font-display text-sm font-black uppercase tracking-wide text-[#111115] truncate">
+                      {isEditingCurrentTab
+                        ? `Editando: ${editingItem.item.title}`
+                        : activeTab === 'videos'
+                        ? 'Publicar Vídeo — Vertical (9:16) ou Horizontal (16:9)'
+                        : activeTab === 'designs'
+                        ? 'Publicar Design — Leque 3D ou Destaque Individual'
+                        : activeTab === 'vfx'
+                        ? 'Publicar Comparativo VFX — Antes & Depois'
+                        : activeTab === 'trifold'
+                        ? 'Configurar Apresentação Trifold 3D'
+                        : 'Publicar Faixa de Áudio'}
                     </h2>
                   </div>
+
+                  {isEditingCurrentTab && (
+                    <button
+                      type="button"
+                      onClick={resetForms}
+                      className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 hover:bg-rose-500 hover:text-white text-xs font-bold flex items-center gap-1 transition-colors shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancelar</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="p-6">
-                  {/* PILAR 2: ABA VÍDEOS COM FORMATO VERTICAL (9:16) OU HORIZONTAL (16:9) + UPLOAD OU LINK */}
+                  {/* ABA VÍDEOS */}
                   {activeTab === 'videos' && (
                     <form onSubmit={handleVideoSubmit} className="space-y-5">
-                      {/* 1. Seletor de Formato: Vertical (9:16) vs Horizontal (16:9) */}
                       <div>
                         <label className="block text-xs font-bold text-[#111115] mb-2">
                           1. Formato de Exibição na Vitrine *
@@ -867,10 +1258,9 @@ export const AdminDashboard = () => {
                         </div>
                       </div>
 
-                      {/* 2. Seletor de Origem: Upload Direto vs Link */}
                       <div>
                         <label className="block text-xs font-bold text-[#111115] mb-2">
-                          2. Origem da Mídia *
+                          2. {isEditingCurrentTab ? 'Substituir Mídia (Opcional)' : 'Origem da Mídia *'}
                         </label>
                         <div className="grid grid-cols-2 gap-3 p-1.5 bg-[#FAFAFC] border border-[#E4E4EC] rounded-2xl">
                           <button
@@ -935,12 +1325,14 @@ export const AdminDashboard = () => {
                       {videoSourceMode === 'upload' ? (
                         <div className="border-2 border-dashed border-[#EA77FF]/50 bg-[#EA77FF]/5 rounded-2xl p-5">
                           <label className="block text-xs font-bold text-[#a81ec4] mb-2">
-                            Arquivo de Vídeo (.mp4 ou .webm) *
+                            {isEditingCurrentTab
+                              ? 'Novo Arquivo de Vídeo (.mp4 ou .webm) — deixe vazio para manter o atual'
+                              : 'Arquivo de Vídeo (.mp4 ou .webm) *'}
                           </label>
                           <input
                             type="file"
                             accept="video/mp4,video/webm,.mp4,.webm"
-                            required
+                            required={!isEditingCurrentTab}
                             onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
                             className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#EA77FF] file:text-white file:font-bold hover:file:brightness-95 cursor-pointer"
                           />
@@ -952,7 +1344,7 @@ export const AdminDashboard = () => {
                           </label>
                           <input
                             type="url"
-                            required
+                            required={!isEditingCurrentTab}
                             value={videoForm.videoUrl}
                             onChange={(e) =>
                               setVideoForm({ ...videoForm, videoUrl: e.target.value })
@@ -986,7 +1378,9 @@ export const AdminDashboard = () => {
                         <FileVideo className="w-4 h-4" />
                         <span>
                           {submitting
-                            ? 'Publicando Vídeo...'
+                            ? 'Salvando Alterações...'
+                            : isEditingCurrentTab
+                            ? 'Salvar Alterações do Vídeo'
                             : `Publicar Vídeo ${
                                 videoForm.format === 'vertical'
                                   ? 'Vertical (9:16)'
@@ -1081,7 +1475,9 @@ export const AdminDashboard = () => {
 
                       <div className="border-2 border-dashed border-[#31A8FF]/50 bg-[#31A8FF]/5 rounded-2xl p-5">
                         <label className="block text-xs font-bold text-[#0974c2] mb-2">
-                          {designForm.layoutType === 'cards_3d'
+                          {isEditingCurrentTab
+                            ? 'Substituir Imagens (Opcional — deixe vazio para manter as atuais)'
+                            : designForm.layoutType === 'cards_3d'
                             ? 'Selecionar Imagens (Suporta Múltiplos Arquivos) *'
                             : 'Selecionar Imagem Principal *'}
                         </label>
@@ -1089,7 +1485,7 @@ export const AdminDashboard = () => {
                           type="file"
                           accept="image/*"
                           multiple={designForm.layoutType === 'cards_3d'}
-                          required
+                          required={!isEditingCurrentTab}
                           onChange={(e) =>
                             setDesignFiles(Array.from(e.target.files || []))
                           }
@@ -1122,7 +1518,11 @@ export const AdminDashboard = () => {
                       >
                         <Upload className="w-4 h-4" />
                         <span>
-                          {submitting ? 'Enviando Imagens...' : 'Publicar em Design'}
+                          {submitting
+                            ? 'Salvando...'
+                            : isEditingCurrentTab
+                            ? 'Salvar Alterações do Design'
+                            : 'Publicar em Design'}
                         </span>
                       </button>
                     </form>
@@ -1165,12 +1565,12 @@ export const AdminDashboard = () => {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-4">
                           <label className="block text-xs font-bold text-[#111115] mb-2">
-                            1. Imagem Antes (Original) *
+                            1. Imagem Antes {isEditingCurrentTab ? '(Opcional)' : '*'}
                           </label>
                           <input
                             type="file"
                             accept="image/*"
-                            required
+                            required={!isEditingCurrentTab}
                             onChange={(e) => setRawFile(e.target.files?.[0] || null)}
                             className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border file:border-[#E4E4EC] file:bg-white file:text-[#111115] file:font-bold cursor-pointer"
                           />
@@ -1178,12 +1578,12 @@ export const AdminDashboard = () => {
 
                         <div className="border border-[#9999FF]/50 bg-[#9999FF]/10 rounded-2xl p-4">
                           <label className="block text-xs font-bold text-[#4848d6] mb-2">
-                            2. Imagem Depois (Finalizada) *
+                            2. Imagem Depois {isEditingCurrentTab ? '(Opcional)' : '*'}
                           </label>
                           <input
                             type="file"
                             accept="image/*"
-                            required
+                            required={!isEditingCurrentTab}
                             onChange={(e) => setVfxFile(e.target.files?.[0] || null)}
                             className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
                           />
@@ -1215,7 +1615,11 @@ export const AdminDashboard = () => {
                       >
                         <Sparkles className="w-4 h-4" />
                         <span>
-                          {submitting ? 'Enviando...' : 'Publicar Comparativo VFX'}
+                          {submitting
+                            ? 'Salvando...'
+                            : isEditingCurrentTab
+                            ? 'Salvar Alterações VFX'
+                            : 'Publicar Comparativo VFX'}
                         </span>
                       </button>
                     </form>
@@ -1295,7 +1699,11 @@ export const AdminDashboard = () => {
                         className="w-full bg-[#111115] hover:bg-[#31A8FF] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
                       >
                         <Box className="w-4 h-4" />
-                        <span>Salvar Apresentação 3D</span>
+                        <span>
+                          {isEditingCurrentTab
+                            ? 'Salvar Alterações 3D'
+                            : 'Salvar Apresentação 3D'}
+                        </span>
                       </button>
                     </form>
                   )}
@@ -1336,12 +1744,13 @@ export const AdminDashboard = () => {
 
                       <div className="border border-[#00E4B5]/50 bg-[#00E4B5]/5 rounded-2xl p-4">
                         <label className="block text-xs font-bold text-[#008a6e] mb-2">
-                          Arquivo de Áudio (.mp3 ou .wav) *
+                          Arquivo de Áudio (.mp3 ou .wav){' '}
+                          {isEditingCurrentTab ? '(Opcional)' : '*'}
                         </label>
                         <input
                           type="file"
                           accept=".mp3,.wav,audio/*"
-                          required
+                          required={!isEditingCurrentTab}
                           onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
                           className="w-full text-xs text-[#52525B] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#00E4B5] file:text-[#111115] file:font-bold cursor-pointer"
                         />
@@ -1353,25 +1762,34 @@ export const AdminDashboard = () => {
                         className="w-full bg-[#111115] hover:bg-[#00E4B5] hover:text-[#111115] disabled:opacity-50 text-white font-display text-sm font-bold py-4 px-6 rounded-full transition-all flex items-center justify-center gap-2 shadow-lg"
                       >
                         <FileAudio className="w-4 h-4" />
-                        <span>Publicar Faixa de Áudio</span>
+                        <span>
+                          {isEditingCurrentTab
+                            ? 'Salvar Alterações do Áudio'
+                            : 'Publicar Faixa de Áudio'}
+                        </span>
                       </button>
                     </form>
                   )}
                 </div>
               </div>
 
-              {/* LISTA DE ITENS PUBLICADOS */}
+              {/* LISTA DE ITENS PUBLICADOS COM DRAG & DROP E BOTÕES EDITAR / REMOVER */}
               <div className="xl:col-span-5 bg-white border border-[#E4E4EC] rounded-3xl shadow-studio flex flex-col overflow-hidden">
                 <div className="border-b border-[#E4E4EC] bg-[#FAFAFC] px-6 py-4 flex items-center justify-between">
-                  <span className="font-display text-xs uppercase tracking-wider font-black text-[#111115]">
-                    Itens Publicados
-                  </span>
+                  <div>
+                    <span className="font-display text-xs uppercase tracking-wider font-black text-[#111115] block">
+                      Itens Publicados
+                    </span>
+                    <span className="text-[11px] text-[#52525B]">
+                      Arraste para reordenar a vitrine
+                    </span>
+                  </div>
                   <span className="text-xs font-bold text-[#31A8FF] bg-[#31A8FF]/10 px-3 py-0.5 rounded-full">
                     {activeItems.length}
                   </span>
                 </div>
 
-                <div className="p-4 flex-1 max-h-[540px] overflow-y-auto divide-y divide-[#E4E4EC]">
+                <div className="p-3 flex-1 max-h-[540px] overflow-y-auto">
                   {activeItems.length === 0 ? (
                     <div className="py-16 text-center text-xs text-[#52525B] space-y-1">
                       <div className="font-bold text-[#111115]">
@@ -1380,37 +1798,31 @@ export const AdminDashboard = () => {
                       <div>Use o formulário ao lado para publicar novos conteúdos.</div>
                     </div>
                   ) : (
-                    activeItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="py-3.5 px-3 flex items-center justify-between gap-3 hover:bg-[#FAFAFC] rounded-xl transition-colors"
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      onDragEnd={handleDragEnd}
+                    >
+                      <SortableContext
+                        items={activeItems.map((i) => i.id)}
+                        strategy={verticalListSortingStrategy}
                       >
-                        <div className="min-w-0">
-                          <div className="font-display text-sm font-bold text-[#111115] truncate">
-                            {item.title}
-                          </div>
-                          <div className="text-xs text-[#52525B] truncate">
-                            {activeTab === 'videos'
-                              ? isVerticalVideoItem(item)
-                                ? 'Vertical (9:16) • Linha 1'
-                                : 'Horizontal (16:9) • Linha 2'
-                              : item.layoutType === 'single_highlight'
-                              ? 'Destaque Singular'
-                              : item.layoutType === 'cards_3d'
-                              ? 'Galeria em Leque 3D'
-                              : item.category || 'Publicado'}
-                          </div>
+                        <div className="space-y-1.5">
+                          {activeItems.map((item) => (
+                            <SortablePublishedItem
+                              key={item.id}
+                              item={item}
+                              activeTab={activeTab}
+                              isEditing={
+                                isEditingCurrentTab && editingItem.item.id === item.id
+                              }
+                              onEdit={handleStartEdit}
+                              onDelete={(id) => handleDelete(activeCollectionName, id)}
+                            />
+                          ))}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(activeCollectionName, item.id)}
-                          title="Remover item"
-                          className="rounded-xl border border-[#E4E4EC] hover:border-rose-500 text-[#52525B] hover:text-rose-600 p-2.5 shrink-0 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ))
+                      </SortableContext>
+                    </DndContext>
                   )}
                 </div>
               </div>

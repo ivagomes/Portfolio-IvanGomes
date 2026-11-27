@@ -20,6 +20,7 @@ import {
   INITIAL_PORTFOLIO_DATA,
   isVerticalVideoItem,
   parseVideoEmbed,
+  sortByOrder,
 } from '../utils/nleStore';
 import { AudioDeckCard } from '../components/AudioDeckCard';
 import { TrifoldScrubSection } from '../components/TrifoldScrubSection';
@@ -170,38 +171,236 @@ const FanCardItem = ({
   );
 };
 
-/* --- 3. PLAYER DE VÍDEO REUTILIZÁVEL (Vertical 9:16 ou Horizontal 16:9) --- */
-const VideoPlayerMedia = ({ videoUrl, title, isVertical = false }) => {
+/* --- 3. VÍDEO HORIZONTAL (16:9) — Autoplay Silencioso, Sem Controles, Vignette Esfumaçado e Clique Pausa/Retoma --- */
+const HorizontalCinemaVideo = ({ videoUrl, title }) => {
+  const videoRef = useRef(null);
+  const [isPaused, setIsPaused] = useState(false);
   const embed = parseVideoEmbed(videoUrl);
 
-  if (embed.type === 'iframe') {
-    return (
-      <iframe
-        key={embed.src}
-        src={embed.src}
-        title={title}
-        className="w-full h-full border-0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-        allowFullScreen
-      />
-    );
-  }
+  const handleTogglePlay = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play().then(() => setIsPaused(false)).catch(() => {});
+    } else {
+      el.pause();
+      setIsPaused(true);
+    }
+  };
+
+  const getCleanIframeSrc = () => {
+    if (embed.platform === 'youtube' || embed.platform === 'youtube_shorts') {
+      const sep = embed.src.includes('?') ? '&' : '?';
+      return `${embed.src}${sep}autoplay=1&mute=1&controls=0&playsinline=1`;
+    }
+    if (embed.platform === 'vimeo') {
+      const sep = embed.src.includes('?') ? '&' : '?';
+      return `${embed.src}${sep}autoplay=1&muted=1&background=1`;
+    }
+    return embed.src;
+  };
 
   return (
-    <video
-      key={embed.src}
-      src={embed.src}
-      controls
-      playsInline
-      preload="metadata"
-      className={`w-full h-full ${isVertical ? 'object-cover' : 'object-cover'}`}
-    />
+    <div
+      onClick={embed.type === 'direct' ? handleTogglePlay : undefined}
+      className={`relative w-full aspect-video bg-[#FAFAFC] overflow-hidden select-none ${
+        embed.type === 'direct' ? 'cursor-pointer' : ''
+      }`}
+    >
+      {embed.type === 'iframe' ? (
+        <iframe
+          key={embed.src}
+          src={getCleanIframeSrc()}
+          title={title}
+          className="w-full h-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+      ) : (
+        <video
+          ref={videoRef}
+          key={embed.src}
+          src={embed.src}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          className="w-full h-full object-cover"
+        />
+      )}
+
+      {/* Efeito de degradê esfumaçado (vignette) nas bordas para fundir suavemente com #FAFAFC */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'linear-gradient(to bottom, #FAFAFC 0%, rgba(250,250,252,0) 14%, rgba(250,250,252,0) 86%, #FAFAFC 100%), linear-gradient(to right, #FAFAFC 0%, rgba(250,250,252,0) 10%, rgba(250,250,252,0) 90%, #FAFAFC 100%)',
+          boxShadow: 'inset 0 0 90px 24px #FAFAFC',
+        }}
+      />
+
+      {/* Indicador mínimo apenas quando pausado pelo clique */}
+      <AnimatePresence>
+        {isPaused && embed.type === 'direct' && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.9 }}
+            className="pointer-events-none absolute inset-0 flex items-center justify-center"
+          >
+            <div className="w-16 h-16 rounded-full bg-white/85 backdrop-blur-md shadow-xl flex items-center justify-center">
+              <div className="w-0 h-0 border-y-[10px] border-y-transparent border-l-[16px] border-l-[#111115] ml-1" />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+/* --- 4. DECK DE VÍDEOS VERTICAIS (9:16) — Empilhados no centro -> Espalham no Scroll + Pop 3D + Som + Dimmer --- */
+const VerticalVideosDeck = ({ videos, activeVideoId, onToggleActive }) => {
+  const deckRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: deckRef,
+    offset: ['start 92%', 'center 48%'],
+  });
+
+  const smoothDeck = useSpring(scrollYProgress, {
+    stiffness: 95,
+    damping: 24,
+    restDelta: 0.001,
+  });
+
+  const spreadProgress = useTransform(smoothDeck, [0, 1], [0, 1]);
+
+  return (
+    <div
+      ref={deckRef}
+      style={{ perspective: '1200px' }}
+      className="max-w-7xl mx-auto px-4 lg:px-8 mb-16"
+    >
+      <div
+        style={{ transformStyle: 'preserve-3d' }}
+        className="flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible pb-4 md:pb-0 snap-x snap-mandatory"
+      >
+        {videos.map((vid, idx) => {
+          const totalInRow = Math.min(videos.length, 3);
+          const colIdx = idx % 3;
+          const centerOffset = (totalInRow - 1) / 2 - colIdx;
+
+          return (
+            <VerticalDeckCard
+              key={vid.id || idx}
+              vid={vid}
+              idx={idx}
+              centerOffset={centerOffset}
+              spreadProgress={spreadProgress}
+              isFocused={activeVideoId === vid.id}
+              onToggleFocus={() => onToggleActive(vid.id)}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const VerticalDeckCard = ({
+  vid,
+  idx,
+  centerOffset,
+  spreadProgress,
+  isFocused,
+  onToggleFocus,
+}) => {
+  const videoRef = useRef(null);
+  const embed = parseVideoEmbed(vid.videoUrl);
+
+  const translateX = useTransform(spreadProgress, [0, 1], [centerOffset * 220, 0]);
+  const translateZ = useTransform(spreadProgress, [0, 1], [-idx * 40, 0]);
+  const rotateZ = useTransform(spreadProgress, [0, 1], [-centerOffset * 6, 0]);
+  const rotateY = useTransform(spreadProgress, [0, 1], [centerOffset * 12, 0]);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (isFocused) {
+      el.muted = false;
+      el.volume = 1;
+      el.play().catch(() => {});
+    } else {
+      el.muted = true;
+    }
+  }, [isFocused]);
+
+  return (
+    <motion.div
+      style={{
+        x: translateX,
+        z: translateZ,
+        rotateZ,
+        rotateY,
+        transformStyle: 'preserve-3d',
+      }}
+      animate={{
+        scale: isFocused ? 1.07 : 1,
+        y: isFocused ? -8 : 0,
+      }}
+      transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+      onClick={onToggleFocus}
+      className={`min-w-[82vw] sm:min-w-[320px] md:min-w-0 snap-center bg-white border rounded-3xl overflow-hidden flex flex-col justify-between cursor-pointer transition-shadow ${
+        isFocused
+          ? 'relative z-50 border-[#EA77FF] shadow-[0_32px_90px_rgba(0,0,0,0.45)]'
+          : 'relative z-10 border-[#E4E4EC] shadow-studio hover:border-[#EA77FF]/60'
+      }`}
+    >
+      <div className="w-full aspect-[9/16] bg-[#111115] relative overflow-hidden">
+        {embed.type === 'iframe' ? (
+          <iframe
+            key={`${embed.src}-${isFocused ? 'sound' : 'muted'}`}
+            src={`${embed.src}${embed.src.includes('?') ? '&' : '?'}autoplay=1&mute=${
+              isFocused ? 0 : 1
+            }`}
+            title={vid.title}
+            className="w-full h-full border-0 pointer-events-none"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        ) : (
+          <video
+            ref={videoRef}
+            key={embed.src}
+            src={embed.src}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            className="w-full h-full object-cover"
+          />
+        )}
+      </div>
+      <div className="p-5 bg-white border-t border-[#E4E4EC]">
+        <span className="text-[11px] font-bold text-[#a81ec4] uppercase tracking-wider">
+          {vid.category || 'Reels'}
+        </span>
+        <h3 className="font-display text-lg font-extrabold text-[#111115] mt-0.5 truncate">
+          {vid.title}
+        </h3>
+        {vid.description && (
+          <p className="text-xs text-[#52525B] mt-1 line-clamp-2">{vid.description}</p>
+        )}
+      </div>
+    </motion.div>
   );
 };
 
 export const Home = () => {
   const [data, setData] = useState(INITIAL_PORTFOLIO_DATA);
   const [activeHorizontalIndex, setActiveHorizontalIndex] = useState(0);
+  const [activeVerticalId, setActiveVerticalId] = useState(null);
   const [activeVfxIndex, setActiveVfxIndex] = useState(0);
   const [selectedDesign, setSelectedDesign] = useState(null);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
@@ -228,12 +427,21 @@ export const Home = () => {
       ];
 
       setData({
-        videos: videos.length > 0 ? videos : INITIAL_PORTFOLIO_DATA.videos,
-        vfx_projects: vfx_projects.length > 0 ? vfx_projects : INITIAL_PORTFOLIO_DATA.vfx_projects,
-        audio_tracks: audio_tracks.length > 0 ? audio_tracks : INITIAL_PORTFOLIO_DATA.audio_tracks,
-        designs: designs.length > 0 ? designs : INITIAL_PORTFOLIO_DATA.designs,
+        videos: videos.length > 0 ? sortByOrder(videos) : INITIAL_PORTFOLIO_DATA.videos,
+        vfx_projects:
+          vfx_projects.length > 0
+            ? sortByOrder(vfx_projects)
+            : INITIAL_PORTFOLIO_DATA.vfx_projects,
+        audio_tracks:
+          audio_tracks.length > 0
+            ? sortByOrder(audio_tracks)
+            : INITIAL_PORTFOLIO_DATA.audio_tracks,
+        designs:
+          designs.length > 0 ? sortByOrder(designs) : INITIAL_PORTFOLIO_DATA.designs,
         interactive_3d:
-          interactive_3d.length > 0 ? interactive_3d : INITIAL_PORTFOLIO_DATA.interactive_3d,
+          interactive_3d.length > 0
+            ? sortByOrder(interactive_3d)
+            : INITIAL_PORTFOLIO_DATA.interactive_3d,
       });
     };
 
@@ -474,46 +682,31 @@ export const Home = () => {
           </p>
         </div>
 
-        {/* LINHA 1: VÍDEOS VERTICAIS (9:16 — Reels / Shorts) em Grid de 3 colunas (ou carrossel horizontal no mobile) */}
+        {/* LINHA 1: VÍDEOS VERTICAIS (9:16 — Deck de Cartas no Scroll + Pop 3D + Áudio + Dimmer ao Clicar) */}
         {verticalVideos.length > 0 && (
-          <div className="max-w-7xl mx-auto px-4 lg:px-8 mb-16">
-            <div className="flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible pb-4 md:pb-0 snap-x snap-mandatory">
-              {verticalVideos.map((vid, idx) => (
-                <motion.div
-                  key={vid.id || idx}
-                  initial={{ opacity: 0, y: 24 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.5, delay: idx * 0.08 }}
-                  className="min-w-[82vw] sm:min-w-[320px] md:min-w-0 snap-center bg-white border border-[#E4E4EC] rounded-3xl shadow-studio overflow-hidden flex flex-col justify-between"
-                >
-                  <div className="w-full aspect-[9/16] bg-[#111115] relative overflow-hidden">
-                    <VideoPlayerMedia
-                      videoUrl={vid.videoUrl}
-                      title={vid.title}
-                      isVertical
-                    />
-                  </div>
-                  <div className="p-5 bg-white border-t border-[#E4E4EC]">
-                    <span className="text-[11px] font-bold text-[#a81ec4] uppercase tracking-wider">
-                      {vid.category || 'Reels'}
-                    </span>
-                    <h3 className="font-display text-lg font-extrabold text-[#111115] mt-0.5 truncate">
-                      {vid.title}
-                    </h3>
-                    {vid.description && (
-                      <p className="text-xs text-[#52525B] mt-1 line-clamp-2">
-                        {vid.description}
-                      </p>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
+          <VerticalVideosDeck
+            videos={verticalVideos}
+            activeVideoId={activeVerticalId}
+            onToggleActive={(id) =>
+              setActiveVerticalId((prev) => (prev === id ? null : id))
+            }
+          />
         )}
 
-        {/* LINHA 2: VÍDEOS HORIZONTAIS (16:9) ocupando a largura total (w-full) de ponta a ponta sem bordas laterais */}
+        {/* Dimmer sutil no fundo ao focar um vídeo vertical 9:16 */}
+        <AnimatePresence>
+          {activeVerticalId && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setActiveVerticalId(null)}
+              className="fixed inset-0 z-40 bg-[#111115]/60 backdrop-blur-[3px]"
+            />
+          )}
+        </AnimatePresence>
+
+        {/* LINHA 2: VÍDEOS HORIZONTAIS (16:9) em Autoplay Silencioso, Sem Controles, Vignette Esfumaçado e Clique Pausa/Retoma */}
         {horizontalVideos.length > 0 && (
           <div className="w-full space-y-8">
             {horizontalVideos.length > 1 && (
@@ -538,15 +731,13 @@ export const Home = () => {
               </div>
             )}
 
-            {/* Player 16:9 de Ponta a Ponta (w-full aspect-video sem bordas laterais) */}
+            {/* Player 16:9 de Ponta a Ponta com Vignette Esfumaçado */}
             {activeHorizontalVideo && (
               <>
-                <div className="w-full aspect-video bg-[#111115] relative overflow-hidden shadow-2xl">
-                  <VideoPlayerMedia
-                    videoUrl={activeHorizontalVideo.videoUrl}
-                    title={activeHorizontalVideo.title}
-                  />
-                </div>
+                <HorizontalCinemaVideo
+                  videoUrl={activeHorizontalVideo.videoUrl}
+                  title={activeHorizontalVideo.title}
+                />
 
                 <div className="max-w-7xl mx-auto px-4 lg:px-8">
                   <div className="bg-white border border-[#E4E4EC] rounded-3xl p-6 lg:p-8 shadow-studio flex flex-col md:flex-row md:items-center justify-between gap-6">
