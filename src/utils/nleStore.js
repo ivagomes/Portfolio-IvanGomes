@@ -11,19 +11,13 @@ const generateRawPlateSvg = () =>
         <stop offset="100%" stop-color="#2a2d29"/>
       </linearGradient>
     </defs>
-    <!-- Flat Log-C Sky -->
     <rect width="1280" height="460" fill="url(#rawSky)"/>
-    <!-- Soft Sun / Overcast -->
     <circle cx="960" cy="150" r="65" fill="#dce2e6" opacity="0.65"/>
-    <!-- Distant Mountains (Flat Desaturated Log Profile) -->
     <polygon points="0,460 210,310 430,400 690,260 940,390 1140,300 1280,410 1280,460" fill="#5d666e"/>
     <polygon points="150,460 390,340 610,430 850,310 1090,420 1280,350 1280,460" fill="#4b5258"/>
-    <!-- Horizon Ground -->
     <rect y="460" width="1280" height="260" fill="url(#rawGround)"/>
-    <!-- Perspective Road / Runway -->
     <polygon points="590,460 690,460 980,720 300,720" fill="#3c3f3d"/>
     <line x1="640" y1="460" x2="640" y2="720" stroke="#7d827e" stroke-width="4" stroke-dasharray="22,18"/>
-    <!-- Tracking Markers on Raw Plate (Chroma/Track Crosses) -->
     <g stroke="#ff5500" stroke-width="2">
       <line x1="310" y1="220" x2="330" y2="220"/><line x1="320" y1="210" x2="320" y2="230"/>
       <line x1="680" y1="190" x2="700" y2="190"/><line x1="690" y1="180" x2="690" y2="200"/>
@@ -31,9 +25,8 @@ const generateRawPlateSvg = () =>
       <line x1="480" y1="530" x2="500" y2="530"/><line x1="490" y1="520" x2="490" y2="540"/>
       <line x1="790" y1="530" x2="810" y2="530"/><line x1="800" y1="520" x2="800" y2="540"/>
     </g>
-    <!-- Raw Camera Metadata Burn-in -->
-    <rect x="28" y="24" width="380" height="34" fill="#0b0c0e" opacity="0.65"/>
-    <text x="42" y="46" fill="#d1d5db" font-family="monospace" font-size="14" letter-spacing="2">ARRI ALEXA MINI LF // LOG-C3 RAW PLATE</text>
+    <rect x="28" y="24" width="380" height="34" fill="#111115" opacity="0.75" rx="6"/>
+    <text x="42" y="46" fill="#ffffff" font-family="monospace" font-size="14" letter-spacing="2">ARRI ALEXA MINI LF // LOG-C3 RAW PLATE</text>
   </svg>`)}`;
 
 const generateVfxPlateSvg = () =>
@@ -46,8 +39,8 @@ const generateVfxPlateSvg = () =>
         <stop offset="100%" stop-color="#0a131c"/>
       </linearGradient>
       <radialGradient id="lightningGlow" cx="55%" cy="25%" r="50%">
-        <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.55"/>
-        <stop offset="45%" stop-color="#0077ff" stop-opacity="0.18"/>
+        <stop offset="0%" stop-color="#9999FF" stop-opacity="0.65"/>
+        <stop offset="45%" stop-color="#0055FF" stop-opacity="0.22"/>
         <stop offset="100%" stop-color="#050811" stop-opacity="0"/>
       </radialGradient>
       <linearGradient id="vfxGround" x1="0" y1="0" x2="0" y2="1">
@@ -55,33 +48,23 @@ const generateVfxPlateSvg = () =>
         <stop offset="100%" stop-color="#05070a"/>
       </linearGradient>
     </defs>
-    <!-- Graded Dark Storm Sky -->
     <rect width="1280" height="460" fill="url(#vfxSky)"/>
     <rect width="1280" height="460" fill="url(#lightningGlow)"/>
-    <!-- Volumetric Storm Clouds -->
     <ellipse cx="320" cy="110" rx="340" ry="95" fill="#070d17" opacity="0.85"/>
     <ellipse cx="760" cy="85" rx="420" ry="110" fill="#091322" opacity="0.9"/>
     <ellipse cx="1050" cy="140" rx="290" ry="85" fill="#060b13" opacity="0.85"/>
-    <!-- Main Lightning Bolt FX (Houdini / AE Saber Comp) -->
-    <polyline points="695,0 660,95 710,115 625,235 665,250 585,410" fill="none" stroke="#00e5ff" stroke-width="10" stroke-opacity="0.35"/>
-    <polyline points="695,0 660,95 710,115 625,235 665,250 585,410" fill="none" stroke="#e0ffff" stroke-width="3.5"/>
-    <!-- Secondary Branches -->
-    <polyline points="660,95 595,165 555,195" fill="none" stroke="#00e5ff" stroke-width="2" stroke-opacity="0.8"/>
-    <polyline points="625,235 705,300 745,355" fill="none" stroke="#00e5ff" stroke-width="2" stroke-opacity="0.75"/>
-    <!-- Silhouette Mountains with Rim Light -->
-    <polygon points="0,460 210,310 430,400 690,260 940,390 1140,300 1280,410 1280,460" fill="#0b1826" stroke="#00e5ff" stroke-width="1" stroke-opacity="0.35"/>
+    <polyline points="695,0 660,95 710,115 625,235 665,250 585,410" fill="none" stroke="#9999FF" stroke-width="10" stroke-opacity="0.4"/>
+    <polyline points="695,0 660,95 710,115 625,235 665,250 585,410" fill="none" stroke="#ffffff" stroke-width="3.5"/>
+    <polyline points="660,95 595,165 555,195" fill="none" stroke="#9999FF" stroke-width="2" stroke-opacity="0.8"/>
+    <polyline points="625,235 705,300 745,355" fill="none" stroke="#9999FF" stroke-width="2" stroke-opacity="0.75"/>
+    <polygon points="0,460 210,310 430,400 690,260 940,390 1140,300 1280,410 1280,460" fill="#0b1826" stroke="#9999FF" stroke-width="1" stroke-opacity="0.45"/>
     <polygon points="150,460 390,340 610,430 850,310 1090,420 1280,350 1280,460" fill="#070f18"/>
-    <!-- Wet Graded Ground -->
     <rect y="460" width="1280" height="260" fill="url(#vfxGround)"/>
-    <!-- Wet Reflective Road -->
     <polygon points="590,460 690,460 980,720 300,720" fill="#0b1520"/>
-    <!-- Specular Lightning Reflection on Wet Asphalt -->
-    <polygon points="625,460 655,460 720,720 560,720" fill="#00e5ff" opacity="0.14"/>
-    <line x1="640" y1="460" x2="640" y2="720" stroke="#00e5ff" stroke-width="4" stroke-dasharray="22,18" stroke-opacity="0.6"/>
-    <!-- Atmospheric Fog Layer -->
-    <rect y="415" width="1280" height="85" fill="#00e5ff" opacity="0.06"/>
-    <!-- Rain Particles Pass -->
-    <g stroke="#99f6ff" stroke-width="1" stroke-opacity="0.28">
+    <polygon points="625,460 655,460 720,720 560,720" fill="#9999FF" opacity="0.18"/>
+    <line x1="640" y1="460" x2="640" y2="720" stroke="#9999FF" stroke-width="4" stroke-dasharray="22,18" stroke-opacity="0.65"/>
+    <rect y="415" width="1280" height="85" fill="#9999FF" opacity="0.06"/>
+    <g stroke="#d6d6ff" stroke-width="1" stroke-opacity="0.3">
       <line x1="140" y1="40" x2="110" y2="190"/>
       <line x1="280" y1="120" x2="250" y2="270"/>
       <line x1="420" y1="60" x2="390" y2="210"/>
@@ -89,33 +72,29 @@ const generateVfxPlateSvg = () =>
       <line x1="780" y1="90" x2="750" y2="240"/>
       <line x1="920" y1="170" x2="890" y2="320"/>
       <line x1="1120" y1="80" x2="1090" y2="230"/>
-      <line x1="220" y1="440" x2="190" y2="590"/>
-      <line x1="660" y1="490" x2="630" y2="640"/>
-      <line x1="980" y1="460" x2="950" y2="610"/>
     </g>
-    <!-- VFX Composite Metadata Burn-in -->
-    <rect x="852" y="24" width="400" height="34" fill="#0b0c0e" opacity="0.8" stroke="#00e5ff" stroke-width="1"/>
-    <text x="868" y="46" fill="#00e5ff" font-family="monospace" font-size="14" letter-spacing="2">FINAL COMP // ACEScct + FX STORM PASS</text>
+    <rect x="840" y="24" width="412" height="34" fill="#111115" opacity="0.85" stroke="#9999FF" stroke-width="1.5" rx="6"/>
+    <text x="858" y="46" fill="#9999FF" font-family="monospace" font-size="14" letter-spacing="2">FINAL COMP // ACEScct + AE PURPLE PASS</text>
   </svg>`)}`;
 
-const generateDesignSvg = (title, badge, accentColor = "#00e5ff") => {
+const generateDesignSvg = (title, badge, accentColor = "#31A8FF") => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000">
-    <rect width="800" height="1000" fill="#0b0c0e"/>
-    <g stroke="#1e2026" stroke-width="1">
+    <rect width="800" height="1000" fill="#F3F4F8"/>
+    <g stroke="#E4E4EC" stroke-width="1.5">
       <line x1="60" y1="0" x2="60" y2="1000"/>
       <line x1="740" y1="0" x2="740" y2="1000"/>
       <line x1="0" y1="80" x2="800" y2="80"/>
       <line x1="0" y1="920" x2="800" y2="920"/>
     </g>
-    <rect x="100" y="140" width="600" height="540" fill="#111216" stroke="#1e2026" stroke-width="2"/>
-    <circle cx="400" cy="410" r="170" fill="none" stroke="${accentColor}" stroke-width="2" stroke-opacity="0.6"/>
-    <circle cx="400" cy="410" r="95" fill="none" stroke="#ffffff" stroke-width="1" stroke-dasharray="8,6" stroke-opacity="0.4"/>
-    <line x1="180" y1="410" x2="620" y2="410" stroke="${accentColor}" stroke-width="1" stroke-opacity="0.4"/>
-    <line x1="400" y1="190" x2="400" y2="630" stroke="${accentColor}" stroke-width="1" stroke-opacity="0.4"/>
-    <rect x="100" y="720" width="140" height="28" fill="${accentColor}"/>
-    <text x="112" y="739" fill="#0b0c0e" font-family="monospace" font-weight="bold" font-size="14">${badge}</text>
-    <text x="100" y="795" fill="#ffffff" font-family="sans-serif" font-weight="bold" font-size="34" letter-spacing="1">${title}</text>
-    <text x="100" y="835" fill="#7c8291" font-family="monospace" font-size="15">KEY ART // PRINT &amp; DIGITAL CAMPAIGN // 300 DPI CMYK+RGB</text>
+    <rect x="100" y="140" width="600" height="540" rx="24" fill="#FFFFFF" stroke="#E4E4EC" stroke-width="2"/>
+    <circle cx="400" cy="410" r="170" fill="${accentColor}" fill-opacity="0.08" stroke="${accentColor}" stroke-width="2.5"/>
+    <circle cx="400" cy="410" r="95" fill="none" stroke="#111115" stroke-width="1.5" stroke-dasharray="8,6" stroke-opacity="0.35"/>
+    <line x1="180" y1="410" x2="620" y2="410" stroke="${accentColor}" stroke-width="1.5" stroke-opacity="0.45"/>
+    <line x1="400" y1="190" x2="400" y2="630" stroke="${accentColor}" stroke-width="1.5" stroke-opacity="0.45"/>
+    <rect x="100" y="720" width="165" height="32" rx="8" fill="${accentColor}"/>
+    <text x="116" y="741" fill="#FFFFFF" font-family="monospace" font-weight="bold" font-size="14">${badge}</text>
+    <text x="100" y="798" fill="#111115" font-family="sans-serif" font-weight="bold" font-size="34" letter-spacing="0.5">${title}</text>
+    <text x="100" y="838" fill="#52525B" font-family="monospace" font-size="15">KEY ART // PRINT &amp; DIGITAL CAMPAIGN // 300 DPI CMYK+RGB</text>
   </svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 };
@@ -170,7 +149,7 @@ export const INITIAL_PORTFOLIO_DATA = {
       id: "vid-01",
       title: "CYBERPUNK 2099 // TEASER OFICIAL & COMPOSIÇÃO NLE",
       description:
-        "Montagem rítmica frame-accurate, sound design diegético, speed ramping ótico e color grading ACEScct em DaVinci Resolve Studio.",
+        "Montagem rítmica frame-accurate, sound design diegético, speed ramping ótico e color grading ACEScct em DaVinci Resolve Studio & Premiere Pro.",
       category: "SCI-FI / TRAILER CUT",
       videoUrl: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
       timecode: "TC 00:00:57:13",
@@ -234,22 +213,32 @@ export const INITIAL_PORTFOLIO_DATA = {
       id: "des-01",
       title: "NEON HORIZON // FESTIVAL KEY ART & POSTER",
       category: "KEY ART / PRINT",
-      imageUrl: generateDesignSvg("NEON HORIZON // KEY ART", "ASSET_01 // CMYK", "#00e5ff"),
+      imageUrl: generateDesignSvg("NEON HORIZON // KEY ART", "PS // CMYK+RGB", "#31A8FF"),
       dimensions: "3508 x 4961 px (A3 300DPI)",
     },
     {
       id: "des-02",
       title: "REDLINE PROTOCOL // TOURNAMENT FLYER & SOCIAL KIT",
       category: "CAMPAIGN / SOCIAL",
-      imageUrl: generateDesignSvg("REDLINE PROTOCOL", "ASSET_02 // REC", "#ff2a2a"),
+      imageUrl: generateDesignSvg("REDLINE PROTOCOL", "PR // CAMPAIGN", "#EA77FF"),
       dimensions: "2160 x 2700 px (4:5 MASTER)",
     },
     {
       id: "des-03",
       title: "ANAMORPHIC LENS SERIES // TECHNICAL BROCHURE",
       category: "EDITORIAL / BRANDING",
-      imageUrl: generateDesignSvg("ANAMORPHIC OPTICS", "ASSET_03 // SPEC", "#00e5ff"),
+      imageUrl: generateDesignSvg("ANAMORPHIC OPTICS", "AE // LOOKDEV", "#9999FF"),
       dimensions: "2480 x 3508 px (A4 PRINT)",
+    },
+  ],
+  interactive_3d: [
+    {
+      id: "trifold-orbe-01",
+      title: "Projeto Trifold 3D para o site da Orbe Telecom",
+      description:
+        "Experiência 3D interativa em WebGL / Three.js simulando um folheto Trifold físico de boas-vindas com física de curvatura de papel em tempo real, iluminação de estúdio ACES Filmic e alinhamento isométrico sincronizado ao scroll.",
+      externalUrl: "https://orbetelecom.com.br",
+      htmlCode: "",
     },
   ],
 };
@@ -259,9 +248,16 @@ const LOCAL_STORE_KEY = "nle_master_suite_local_collections_v1";
 export const getLocalCollections = () => {
   try {
     const raw = localStorage.getItem(LOCAL_STORE_KEY);
-    return raw ? JSON.parse(raw) : { videos: [], vfx_projects: [], audio_tracks: [], designs: [] };
+    const parsed = raw ? JSON.parse(raw) : {};
+    return {
+      videos: parsed.videos || [],
+      vfx_projects: parsed.vfx_projects || [],
+      audio_tracks: parsed.audio_tracks || [],
+      designs: parsed.designs || [],
+      interactive_3d: parsed.interactive_3d || [],
+    };
   } catch {
-    return { videos: [], vfx_projects: [], audio_tracks: [], designs: [] };
+    return { videos: [], vfx_projects: [], audio_tracks: [], designs: [], interactive_3d: [] };
   }
 };
 

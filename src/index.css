@@ -3,47 +3,65 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
+  --studio-bg: #FAFAFC;
+  --studio-surface: #FFFFFF;
+  --studio-text: #111115;
+  --studio-muted: #52525B;
+  --studio-accent: #0055FF;
+  --adobe-ps: #31A8FF;
+  --adobe-pr: #EA77FF;
+  --adobe-ae: #9999FF;
+  --adobe-au: #00E4B5;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: #0b0c0e;
-  color: #e5e7eb;
+  background-color: #FAFAFC;
+  color: #111115;
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   overflow-x: hidden;
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0c0e;
-  border-left: 1px solid #1e2026;
+  background: #FAFAFC;
+  border-left: 1px solid #E4E4EC;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e2026;
-  border-radius: 0;
+  background: #D4D4E0;
+  border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #00e5ff;
+  background: #0055FF;
 }
 
-.nle-grid-bg {
+.studio-grid-bg {
   background-image:
-    linear-gradient(to right, rgba(30, 32, 38, 0.35) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 32, 38, 0.35) 1px, transparent 1px);
+    linear-gradient(to right, rgba(17, 17, 21, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(17, 17, 21, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.studio-dot-bg {
+  background-image: radial-gradient(rgba(17, 17, 21, 0.09) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
-.nle-ruler-bg {
+.studio-ruler-bg {
   background-image: repeating-linear-gradient(
     to right,
-    #1e2026 0px,
-    #1e2026 1px,
+    #D4D4E0 0px,
+    #D4D4E0 1px,
     transparent 1px,
     transparent 12px
   );
