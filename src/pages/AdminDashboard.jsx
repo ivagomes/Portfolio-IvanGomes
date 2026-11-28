@@ -59,6 +59,7 @@ import {
 } from 'lucide-react';
 import { db, isFirebaseConfigured, storage } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
+import { VideoBlockBuilder } from '../components/admin/VideoBlockBuilder';
 import {
   addLocalCollectionItem,
   getLocalCollections,
@@ -73,8 +74,8 @@ const INGEST_CHANNELS = [
   {
     id: 'videos',
     code: 'PR',
-    label: 'Vídeos (9:16 & 16:9)',
-    sublabel: 'Vertical (Reels) ou Horizontal (Cinema)',
+    label: 'Vídeos — Page Builder',
+    sublabel: 'Linhas Horizontais e Verticais (3 slots)',
     icon: Film,
     accent: '#EA77FF',
   },
@@ -1171,6 +1172,12 @@ export const AdminDashboard = () => {
               )}
             </AnimatePresence>
 
+            {activeTab === 'videos' ? (
+              <VideoBlockBuilder
+                legacyVideos={collectionsData.videos}
+                appendLog={appendLog}
+              />
+            ) : (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
               <div className="xl:col-span-7 bg-white border border-[#E4E4EC] rounded-3xl shadow-studio overflow-hidden">
                 <div className="border-b border-[#E4E4EC] bg-[#FAFAFC] px-6 py-4 flex items-center justify-between gap-3">
@@ -1827,6 +1834,7 @@ export const AdminDashboard = () => {
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           <div className="bg-white border border-[#E4E4EC] rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#52525B] shadow-sm">
