@@ -60,13 +60,13 @@ h1, h2, h3, h4, .font-display {
     transform: translateX(0);
   }
   100% {
-    transform: translateX(-50%);
+    transform: translateX(-25%);
   }
 }
 
 @keyframes marqueeTickerReverse {
   0% {
-    transform: translateX(-50%);
+    transform: translateX(-25%);
   }
   100% {
     transform: translateX(0);
@@ -76,13 +76,13 @@ h1, h2, h3, h4, .font-display {
 .animate-marquee-ticker {
   display: flex;
   width: max-content;
-  animation: marqueeTicker var(--marquee-duration, 26s) linear infinite;
+  animation: marqueeTicker var(--marquee-duration, 38s) linear infinite;
   will-change: transform;
 }
 
 .animate-marquee-ticker-reverse {
   display: flex;
   width: max-content;
-  animation: marqueeTickerReverse var(--marquee-duration, 32s) linear infinite;
+  animation: marqueeTickerReverse var(--marquee-duration, 44s) linear infinite;
   will-change: transform;
 }

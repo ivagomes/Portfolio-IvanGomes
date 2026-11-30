@@ -362,9 +362,16 @@ const VerticalVideoModal = ({ slot, onClose }) => {
 };
 
 /* ================================================================
- * 3. BLOCO FAIXA CONTÍNUA DE ARTES (ImageMarquee — 3 Linhas Independentes,
- *    Altura Fixa + w-auto + object-contain e Linha Central Assimétrica)
+ * 3. BLOCO FAIXA CONTÍNUA DE ARTES (Triple Infinite Marquee — Imagens Puras 4:5,
+ *    mask-image agressivo 20%-80% e loop contínuo 4x com translateX(-25%))
  * ================================================================ */
+const MARQUEE_EDGE_MASK = {
+  WebkitMaskImage:
+    'linear-gradient(to right, transparent 0%, black 20%, black 80%, transparent 100%)',
+  maskImage:
+    'linear-gradient(to right, transparent 0%, black 20%, black 80%, transparent 100%)',
+};
+
 const rotateArray = (arr, offset) => {
   if (!arr.length) return [];
   const shift = offset % arr.length;
@@ -378,9 +385,9 @@ const InfiniteImageMarquee = ({ block }) => {
 
   if (rawImages.length === 0) return null;
 
-  const baseSpeed = Math.min(45, Math.max(18, Number(block?.speedSeconds) || 26));
+  const baseSpeed = Math.min(60, Math.max(28, Number(block?.speedSeconds) || 38));
 
-  // Gera 3 linhas horizontais independentes com deslocamentos/ordens distintas
+  // 3 linhas horizontais independentes; linha central com direção invertida e velocidade distinta
   const rows = [
     {
       id: 'row-top',
@@ -391,8 +398,8 @@ const InfiniteImageMarquee = ({ block }) => {
     {
       id: 'row-middle',
       items: rotateArray([...rawImages].reverse(), 1),
-      reverse: true, // Linha do meio com direção invertida e velocidade diferente
-      duration: Math.round(baseSpeed * 1.22),
+      reverse: true,
+      duration: Math.round(baseSpeed * 1.18),
     },
     {
       id: 'row-bottom',
@@ -403,28 +410,23 @@ const InfiniteImageMarquee = ({ block }) => {
   ];
 
   return (
-    <div className="relative z-10 w-full py-6 space-y-5 sm:space-y-6 overflow-hidden select-none">
-      {/* Esfumaçado sutil nas laterais da faixa para fusão com #FAFAFC */}
-      <div
-        className="pointer-events-none absolute inset-y-0 left-0 w-16 sm:w-28 z-20"
-        style={{
-          background: 'linear-gradient(to right, #FAFAFC 0%, rgba(250,250,252,0) 100%)',
-        }}
-      />
-      <div
-        className="pointer-events-none absolute inset-y-0 right-0 w-16 sm:w-28 z-20"
-        style={{
-          background: 'linear-gradient(to left, #FAFAFC 0%, rgba(250,250,252,0) 100%)',
-        }}
-      />
-
+    <div
+      style={MARQUEE_EDGE_MASK}
+      className="relative z-10 w-full py-6 space-y-6 sm:space-y-8 overflow-hidden select-none"
+    >
       {rows.map((row) => {
-        // Garante largura suficiente na metade base antes de duplicar [originais + cópia exata]
-        const baseRow =
-          row.items.length >= 6
-            ? row.items
-            : Array.from({ length: Math.ceil(8 / row.items.length) }, () => row.items).flat();
-        const tickerTrack = [...baseRow, ...baseRow];
+        // Garante que 1 ciclo já preencha toda a largura da tela antes de quadruplicar para translateX(-25%)
+        const minCycleLength = Math.max(5, row.items.length);
+        const repeatCount = Math.ceil(minCycleLength / row.items.length);
+        const singleCycle = Array.from({ length: repeatCount }, () => row.items).flat();
+
+        // Quadruplica o ciclo ([...items, ...items, ...items, ...items]) para translateX(0) -> translateX(-25%) sem buracos
+        const tickerTrack = [
+          ...singleCycle,
+          ...singleCycle,
+          ...singleCycle,
+          ...singleCycle,
+        ];
 
         return (
           <div key={row.id} className="w-full overflow-hidden">
@@ -435,21 +437,15 @@ const InfiniteImageMarquee = ({ block }) => {
               style={{ '--marquee-duration': `${row.duration}s` }}
             >
               {tickerTrack.map((img, idx) => (
-                <div
+                <img
                   key={`${row.id}-${img.id || 'art'}-${idx}`}
-                  className="shrink-0 pr-5 sm:pr-6 flex items-center"
-                >
-                  <div className="h-48 sm:h-56 lg:h-64 w-auto rounded-2xl overflow-hidden bg-white border border-[#E4E4EC] shadow-studio p-1.5 flex items-center justify-center group">
-                    <img
-                      src={img.url}
-                      alt={img.title || `Arte ${(idx % rawImages.length) + 1}`}
-                      loading="lazy"
-                      decoding="async"
-                      draggable={false}
-                      className="h-full w-auto max-w-none object-contain rounded-xl transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
-                  </div>
-                </div>
+                  src={img.url}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  draggable={false}
+                  className="aspect-[4/5] h-[400px] sm:h-[500px] w-auto object-cover rounded-xl shrink-0 mr-6 sm:mr-8"
+                />
               ))}
             </div>
           </div>
