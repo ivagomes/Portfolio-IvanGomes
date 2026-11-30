@@ -60,6 +60,7 @@ import {
 import { db, isFirebaseConfigured, storage } from '../config/firebase';
 import { useAuth } from '../context/AuthContext';
 import { VideoBlockBuilder } from '../components/admin/VideoBlockBuilder';
+import { DesignArtManager } from '../components/admin/DesignArtManager';
 import {
   addLocalCollectionItem,
   extractYouTubeId,
@@ -85,7 +86,7 @@ const INGEST_CHANNELS = [
     id: 'designs',
     code: 'PS',
     label: 'Design & Artes',
-    sublabel: 'Conjunto em Leque 3D ou Destaque Singular',
+    sublabel: 'Destaque Singular • Leque 3D • Slide Contínuo',
     icon: Image,
     accent: '#31A8FF',
   },
@@ -1242,9 +1243,10 @@ export const AdminDashboard = () => {
             {activeTab === 'videos' ? (
               <VideoBlockBuilder
                 legacyVideos={collectionsData.videos}
-                legacyDesigns={collectionsData.designs}
                 appendLog={appendLog}
               />
+            ) : activeTab === 'designs' ? (
+              <DesignArtManager appendLog={appendLog} />
             ) : (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
               <div className="xl:col-span-7 bg-white border border-[#E4E4EC] rounded-3xl shadow-studio overflow-hidden">

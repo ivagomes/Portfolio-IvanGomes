@@ -202,12 +202,11 @@ export const extractMarqueeImagesFromDesigns = (designs = []) => {
 };
 
 /**
- * Migração: converte a coleção de vídeos e artes em blocos:
+ * Migração: converte a coleção de vídeos em blocos (sem vazar imagens de Design para o Marquee):
  * 1) VideoVerticalGrid (grupos de 3)
- * 2) ImageMarquee (posicionada ANTES do bloco de Vídeo Horizontal)
- * 3) VideoHorizontal
+ * 2) VideoHorizontal
  */
-export const deriveBlocksFromVideos = (videos = [], designs = []) => {
+export const deriveBlocksFromVideos = (videos = []) => {
   const list = (videos || []).filter(
     (v) => v && !isPageBlocksDoc(v) && (v.videoUrl || v.videoId)
   );
@@ -223,18 +222,6 @@ export const deriveBlocksFromVideos = (videos = [], designs = []) => {
       slots: Array.from({ length: VERTICAL_GRID_SLOTS }, (_, idx) =>
         chunk[idx] ? slotFromLegacyVideo(chunk[idx]) : null
       ),
-    });
-  }
-
-  const marqueeImages = extractMarqueeImagesFromDesigns(designs);
-  if (marqueeImages.length > 0) {
-    blocks.push({
-      id: 'block-legacy-marquee',
-      type: BLOCK_TYPES.IMAGE_MARQUEE,
-      title: 'Faixa Contínua de Artes',
-      speedSeconds: 25,
-      images: marqueeImages,
-      slots: [],
     });
   }
 

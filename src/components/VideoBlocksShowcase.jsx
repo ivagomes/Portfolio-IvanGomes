@@ -11,7 +11,6 @@ import { Maximize2, Volume2, X } from 'lucide-react';
 import {
   BLOCK_TYPES,
   buildYouTubeEmbedUrl,
-  extractMarqueeImagesFromDesigns,
   getEmbedForSlot,
   getSlotThumbnail,
   isSlotFilled,
@@ -575,8 +574,10 @@ const HorizontalFacadeBlock = ({ block }) => {
 
 /* ================================================================
  * RENDERIZADOR DO BLOCK ENGINE
+ * Alimenta o Triple Infinite Marquee EXCLUSIVAMENTE a partir do bloco
+ * cujo `type === 'ImageMarquee'` (sem vazamento de Design/Destaque).
  * ================================================================ */
-export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
+export const VideoBlocksShowcase = ({ blocks = [], marqueeBlock = null }) => {
   const [modalSlot, setModalSlot] = useState(null);
 
   useEffect(() => {
@@ -588,38 +589,30 @@ export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
 
   const resolvedBlocks = useMemo(() => {
     const list = Array.isArray(blocks) ? [...blocks] : [];
-    const hasMarqueeWithImages = list.some(
-      (b) =>
-        b?.type === BLOCK_TYPES.IMAGE_MARQUEE &&
-        ((Array.isArray(b.items) && b.items.length > 0) ||
-          (Array.isArray(b.images) && b.images.length > 0))
-    );
 
-    if (hasMarqueeWithImages) {
-      return list;
+    // Se existe o bloco dedicado `portfolio_blocks/image_marquee` (type === 'ImageMarquee'),
+    // ele é a fonte exclusiva do Triple Infinite Marquee (posicionado antes do Vídeo Horizontal).
+    if (marqueeBlock && marqueeBlock.type === BLOCK_TYPES.IMAGE_MARQUEE) {
+      const hasItems =
+        (Array.isArray(marqueeBlock.items) && marqueeBlock.items.length > 0) ||
+        (Array.isArray(marqueeBlock.images) && marqueeBlock.images.length > 0);
+
+      const withoutLegacyMarquee = list.filter((b) => b?.type !== BLOCK_TYPES.IMAGE_MARQUEE);
+      if (!hasItems) return withoutLegacyMarquee;
+
+      const firstHorizontalIdx = withoutLegacyMarquee.findIndex(
+        (b) => b?.type === BLOCK_TYPES.HORIZONTAL
+      );
+      if (firstHorizontalIdx === -1) {
+        return [...withoutLegacyMarquee, marqueeBlock];
+      }
+      const next = [...withoutLegacyMarquee];
+      next.splice(firstHorizontalIdx, 0, marqueeBlock);
+      return next;
     }
 
-    const fallbackImages = extractMarqueeImagesFromDesigns(fallbackDesigns);
-    if (fallbackImages.length === 0) return list;
-
-    const marqueeBlock = {
-      id: 'auto-marquee-before-horizontal',
-      type: BLOCK_TYPES.IMAGE_MARQUEE,
-      title: 'Faixa Contínua de Artes',
-      speedSeconds: 26,
-      images: fallbackImages,
-      slots: [],
-    };
-
-    const filtered = list.filter((b) => b?.type !== BLOCK_TYPES.IMAGE_MARQUEE);
-    const firstHorizontalIdx = filtered.findIndex((b) => b?.type === BLOCK_TYPES.HORIZONTAL);
-    if (firstHorizontalIdx === -1) {
-      return [...filtered, marqueeBlock];
-    }
-    const next = [...filtered];
-    next.splice(firstHorizontalIdx, 0, marqueeBlock);
-    return next;
-  }, [blocks, fallbackDesigns]);
+    return list;
+  }, [blocks, marqueeBlock]);
 
   return (
     <div className="relative space-y-20 lg:space-y-28">

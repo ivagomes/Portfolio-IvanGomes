@@ -26,6 +26,11 @@ import {
   isPageBlocksDoc,
   normalizeBlocks,
 } from '../utils/videoBlocks';
+import {
+  DESIGN_BLOCK_TYPES,
+  PORTFOLIO_BLOCKS_COLLECTION,
+  getLocalDesignBlocks,
+} from '../utils/designBlocks';
 import { AudioDeckCard } from '../components/AudioDeckCard';
 import { TrifoldScrubSection } from '../components/TrifoldScrubSection';
 import { VideoBlocksShowcase } from '../components/VideoBlocksShowcase';
@@ -186,10 +191,8 @@ const FanCardItem = ({
 export const Home = () => {
   const [data, setData] = useState(() => ({
     ...INITIAL_PORTFOLIO_DATA,
-    videoBlocks: deriveBlocksFromVideos(
-      INITIAL_PORTFOLIO_DATA.videos,
-      INITIAL_PORTFOLIO_DATA.designs
-    ),
+    videoBlocks: deriveBlocksFromVideos(INITIAL_PORTFOLIO_DATA.videos),
+    portfolioBlocks: [],
   }));
   const [activeVfxIndex, setActiveVfxIndex] = useState(0);
   const [selectedDesign, setSelectedDesign] = useState(null);
@@ -222,9 +225,13 @@ export const Home = () => {
         : localBlocks
         ? localBlocks
         : deriveBlocksFromVideos(
-            videos.length > 0 ? sortByOrder(videos) : INITIAL_PORTFOLIO_DATA.videos,
-            sortedDesigns
+            videos.length > 0 ? sortByOrder(videos) : INITIAL_PORTFOLIO_DATA.videos
           );
+      const localDesignBlocks = Object.values(getLocalDesignBlocks());
+      const portfolioBlocks =
+        Array.isArray(remoteData.portfolio_blocks) && remoteData.portfolio_blocks.length > 0
+          ? remoteData.portfolio_blocks
+          : localDesignBlocks;
       const interactive_3d = [
         ...(remoteData.interactive_3d || []),
         ...(local.interactive_3d || []),
@@ -233,6 +240,7 @@ export const Home = () => {
       setData({
         videos: videos.length > 0 ? sortByOrder(videos) : INITIAL_PORTFOLIO_DATA.videos,
         videoBlocks,
+        portfolioBlocks,
         vfx_projects:
           vfx_projects.length > 0
             ? sortByOrder(vfx_projects)
@@ -264,6 +272,7 @@ export const Home = () => {
       audio_tracks: [],
       designs: [],
       interactive_3d: [],
+      [PORTFOLIO_BLOCKS_COLLECTION]: [],
     };
 
     const collectionsToWatch = [
@@ -272,6 +281,7 @@ export const Home = () => {
       'audio_tracks',
       'designs',
       'interactive_3d',
+      PORTFOLIO_BLOCKS_COLLECTION,
     ];
 
     const unsubscribers = collectionsToWatch.map((colName) =>
@@ -307,9 +317,30 @@ export const Home = () => {
   const currentVfx = data.vfx_projects[activeVfxIndex] || data.vfx_projects[0];
   const currentTrifold = data.interactive_3d?.[0] || INITIAL_PORTFOLIO_DATA.interactive_3d[0];
 
-  // Separação de Designs
-  const fanDesigns = data.designs.filter((d) => d.layoutType !== 'single_highlight');
-  const singleHighlightDesigns = data.designs.filter((d) => d.layoutType === 'single_highlight');
+  // Mapeamento ESTRITO por `type` da coleção `portfolio_blocks` (zero vazamento entre seções)
+  const imageGallery3DBlock = (data.portfolioBlocks || []).find(
+    (b) => b?.type === DESIGN_BLOCK_TYPES.GALLERY_3D
+  );
+  const imageHighlightBlock = (data.portfolioBlocks || []).find(
+    (b) => b?.type === DESIGN_BLOCK_TYPES.HIGHLIGHT
+  );
+  const imageMarqueeBlock = (data.portfolioBlocks || []).find(
+    (b) => b?.type === DESIGN_BLOCK_TYPES.MARQUEE
+  );
+
+  // Galeria em Leque 3D: consome EXCLUSIVAMENTE `type === 'ImageGallery3D'` (se existir em portfolio_blocks)
+  const fanDesigns = imageGallery3DBlock
+    ? Array.isArray(imageGallery3DBlock.items)
+      ? imageGallery3DBlock.items
+      : []
+    : data.designs.filter((d) => d.layoutType !== 'single_highlight');
+
+  // Destaque Singular: consome EXCLUSIVAMENTE `type === 'ImageHighlight'` (se existir em portfolio_blocks)
+  const singleHighlightDesigns = imageHighlightBlock
+    ? Array.isArray(imageHighlightBlock.items)
+      ? imageHighlightBlock.items
+      : []
+    : data.designs.filter((d) => d.layoutType === 'single_highlight');
 
   const openDesignModal = (design) => {
     setSelectedDesign(design);
@@ -490,8 +521,8 @@ export const Home = () => {
           </p>
         </div>
 
-        {/* BLOCK ENGINE: linhas Verticais (3 × 9:16), Faixa Contínua de Artes (ImageMarquee) e Horizontais (16:9) com Facade */}
-        <VideoBlocksShowcase blocks={data.videoBlocks} fallbackDesigns={data.designs} />
+        {/* BLOCK ENGINE: Triple Infinite Marquee alimentado EXCLUSIVAMENTE por `type === 'ImageMarquee'` */}
+        <VideoBlocksShowcase blocks={data.videoBlocks} marqueeBlock={imageMarqueeBlock} />
       </section>
 
       {/* SEÇÃO VFX — Antes e Depois Limpo com Agulha Azul #31A8FF */}
