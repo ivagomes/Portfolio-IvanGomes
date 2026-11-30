@@ -242,7 +242,9 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
     existing?.sourceType === 'upload' ? 'upload' : 'link'
   );
   const [videoFile, setVideoFile] = useState(null);
+  const [thumbMode, setThumbMode] = useState('upload');
   const [thumbFile, setThumbFile] = useState(null);
+  const [thumbUrlInput, setThumbUrlInput] = useState(existing?.thumbnailUrl || '');
   const [thumbPreview, setThumbPreview] = useState('');
   const [progress, setProgress] = useState(null);
   const [phase, setPhase] = useState('idle');
@@ -261,7 +263,9 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
 
   const detectedYtId =
     sourceMode === 'link' ? extractYouTubeId(form.videoUrl) : null;
+  const externalThumbUrl = thumbMode === 'link' ? thumbUrlInput.trim() : '';
   const currentThumb =
+    externalThumbUrl ||
     thumbPreview ||
     (detectedYtId ? getYouTubeThumbnailUrl(detectedYtId) : '') ||
     (existing ? getSlotThumbnail(existing) : '');
@@ -293,8 +297,10 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
     }
 
     try {
-      let finalThumbFile = thumbFile;
-      const needsAutoThumb = !thumbFile && videoFile && (!existing?.thumbnailUrl || videoFile);
+      const hasExternalThumb = thumbMode === 'link' && thumbUrlInput.trim().length > 0;
+      let finalThumbFile = hasExternalThumb ? null : thumbFile;
+      const needsAutoThumb =
+        !hasExternalThumb && !thumbFile && videoFile && (!existing?.thumbnailUrl || videoFile);
       if (needsAutoThumb) {
         setPhase('capturing');
         finalThumbFile = await captureVideoFrame(videoFile);
@@ -338,9 +344,10 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
         videoId: extractedYtId || '',
         videoUrl: savedVideoValue,
         fileName: videoFile ? videoFile.name : base.fileName || null,
-        thumbnailUrl:
-          thumbResult?.url ||
-          (extractedYtId ? '' : videoFile ? '' : existing?.thumbnailUrl || ''),
+        thumbnailUrl: hasExternalThumb
+          ? thumbUrlInput.trim()
+          : thumbResult?.url ||
+            (extractedYtId ? '' : videoFile ? '' : existing?.thumbnailUrl || ''),
         updatedAt: new Date().toISOString(),
       };
 
@@ -490,11 +497,39 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
             )}
           </div>
 
-          {/* CAPA (THUMBNAIL) */}
+          {/* CAPA (THUMBNAIL) — Upload de Arquivo ou Link Externo */}
           <div className="space-y-3">
-            <label className="block text-xs font-bold text-[#111115]">
-              Capa do Vídeo (Thumbnail)
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-[#111115]">
+                Capa do Vídeo (Thumbnail)
+              </label>
+              <div className="inline-flex p-0.5 rounded-full bg-[#F3F4F8] border border-[#E4E4EC]">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setThumbMode('upload')}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                    thumbMode === 'upload'
+                      ? 'bg-white text-[#111115] shadow-sm'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  Upload de Arquivo
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setThumbMode('link')}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                    thumbMode === 'link'
+                      ? 'bg-white text-[#111115] shadow-sm'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  Link Externo (URL)
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-[auto,1fr] gap-4 items-center">
               <div
                 className={`${
@@ -507,22 +542,37 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
                   <ImagePlus className="w-5 h-5 text-[#A1A1AA]" />
                 )}
               </div>
-              <div className="border-2 border-dashed border-[#31A8FF]/50 bg-[#31A8FF]/5 rounded-2xl p-4">
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/*"
-                  disabled={busy}
-                  onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
-                  className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#31A8FF] file:text-white file:font-bold cursor-pointer"
-                />
-                <p className="text-[11px] text-[#52525B] mt-2">
-                  Para links do YouTube / Shorts, a capa{' '}
-                  <code className="text-[#111115] font-semibold">
-                    img.youtube.com/vi/[VIDEO_ID]/hqdefault.jpg
-                  </code>{' '}
-                  é gerada automaticamente. Envie uma imagem apenas se quiser sobrepor.
-                </p>
-              </div>
+              {thumbMode === 'upload' ? (
+                <div className="border-2 border-dashed border-[#31A8FF]/50 bg-[#31A8FF]/5 rounded-2xl p-4">
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    disabled={busy}
+                    onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
+                    className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#31A8FF] file:text-white file:font-bold cursor-pointer"
+                  />
+                  <p className="text-[11px] text-[#52525B] mt-2">
+                    Para links do YouTube / Shorts, a capa{' '}
+                    <code className="text-[#111115] font-semibold">hqdefault.jpg</code> é gerada
+                    automaticamente. Envie uma imagem apenas se quiser sobrepor.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <input
+                    type="text"
+                    value={thumbUrlInput}
+                    disabled={busy}
+                    onChange={(e) => setThumbUrlInput(e.target.value)}
+                    placeholder="https://i.postimg.cc/.../capa.jpg"
+                    className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm rounded-xl"
+                  />
+                  <p className="text-[11px] text-[#52525B]">
+                    Cole a URL direta da imagem (Postimages, Imgur, etc.). O upload no Storage será
+                    ignorado.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 
@@ -595,12 +645,14 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
   );
 };
 
-/* ---------------- Modal de upload/edição do bloco ImageMarquee (até 10 imagens) ---------------- */
+/* ---------------- Modal de upload/edição do bloco ImageMarquee (até 10 imagens — Upload ou Link Externo) ---------------- */
 const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
   const [images, setImages] = useState(() =>
     Array.isArray(block.images) ? block.images.slice(0, MAX_MARQUEE_IMAGES) : []
   );
   const [speedSeconds, setSpeedSeconds] = useState(Number(block.speedSeconds) || 25);
+  const [inputMode, setInputMode] = useState('upload'); // upload | link
+  const [externalUrlInput, setExternalUrlInput] = useState('');
   const [pendingFiles, setPendingFiles] = useState([]);
   const [pendingPreviews, setPendingPreviews] = useState([]);
   const [progress, setProgress] = useState(null); // { loaded, total }
@@ -619,6 +671,32 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
   }, [pendingFiles]);
 
   const remainingSlots = Math.max(0, MAX_MARQUEE_IMAGES - images.length);
+
+  const handleAddExternalUrl = () => {
+    setError('');
+    const urls = externalUrlInput
+      .split(/[\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean);
+    if (urls.length === 0) {
+      setError('Cole pelo menos uma URL direta de imagem.');
+      return;
+    }
+    if (urls.length > remainingSlots) {
+      setError(
+        `Limite de ${MAX_MARQUEE_IMAGES} imagens. Adicionando apenas as ${remainingSlots} primeira(s).`
+      );
+    }
+    const toAdd = urls.slice(0, remainingSlots).map((url, idx) =>
+      createMarqueeItem({
+        title: `Arte ${images.length + idx + 1}`,
+        url,
+        fileName: null,
+      })
+    );
+    setImages((prev) => [...prev, ...toAdd].slice(0, MAX_MARQUEE_IMAGES));
+    setExternalUrlInput('');
+  };
 
   const handleSelectFiles = (e) => {
     setError('');
@@ -643,25 +721,45 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
     e.preventDefault();
     setError('');
 
-    if (images.length === 0 && pendingFiles.length === 0) {
+    // Se houver URL digitada no campo de Link Externo e o usuário clicar direto em Salvar, inclui sem precisar clicar no botão "+"
+    const inlineUrls =
+      inputMode === 'link' && externalUrlInput.trim()
+        ? externalUrlInput
+            .split(/[\n,]+/)
+            .map((u) => u.trim())
+            .filter(Boolean)
+            .slice(0, remainingSlots)
+            .map((url, idx) =>
+              createMarqueeItem({
+                title: `Arte ${images.length + idx + 1}`,
+                url,
+                fileName: null,
+              })
+            )
+        : [];
+
+    const combinedBaseImages = [...images, ...inlineUrls].slice(0, MAX_MARQUEE_IMAGES);
+    const filesToUpload = inputMode === 'upload' ? pendingFiles : [];
+
+    if (combinedBaseImages.length === 0 && filesToUpload.length === 0) {
       setError('Adicione pelo menos 1 imagem (máximo 10) para a Faixa Contínua de Artes.');
       return;
     }
-    if (images.length + pendingFiles.length > MAX_MARQUEE_IMAGES) {
+    if (combinedBaseImages.length + filesToUpload.length > MAX_MARQUEE_IMAGES) {
       setError(`Limite máximo de ${MAX_MARQUEE_IMAGES} imagens excedido.`);
       return;
     }
 
     try {
       let uploadedItems = [];
-      if (pendingFiles.length > 0) {
+      if (filesToUpload.length > 0) {
         setPhase('uploading');
-        const totalBytes = pendingFiles.reduce((acc, f) => acc + (f.size || 1), 0);
-        const perFileLoaded = new Array(pendingFiles.length).fill(0);
+        const totalBytes = filesToUpload.reduce((acc, f) => acc + (f.size || 1), 0);
+        const perFileLoaded = new Array(filesToUpload.length).fill(0);
         setProgress({ loaded: 0, total: totalBytes });
 
         uploadedItems = await Promise.all(
-          pendingFiles.map(async (file, idx) => {
+          filesToUpload.map(async (file, idx) => {
             const res = await uploadFileWithProgress(
               file,
               `marquee_${idx}_`,
@@ -681,7 +779,7 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
       }
 
       setPhase('saving');
-      const nextImages = [...images, ...uploadedItems].slice(0, MAX_MARQUEE_IMAGES);
+      const nextImages = [...combinedBaseImages, ...uploadedItems].slice(0, MAX_MARQUEE_IMAGES);
       await onSaveBlock(block.id, {
         ...block,
         images: nextImages,
@@ -775,35 +873,93 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
             )}
           </div>
 
-          {/* UPLOAD DE NOVAS IMAGENS */}
+          {/* ADICIONAR NOVAS IMAGENS — Upload de Arquivo ou Link Externo (URL) */}
           {remainingSlots > 0 && (
-            <div className="border-2 border-dashed border-[#9999FF]/60 bg-[#9999FF]/10 rounded-2xl p-5 space-y-3">
-              <label className="block text-xs font-bold text-[#4848d6]">
-                Selecionar Novas Artes (até {remainingSlots} imagem(ns))
-              </label>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/*"
-                multiple
-                disabled={busy}
-                onChange={handleSelectFiles}
-                className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
-              />
-              {pendingPreviews.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <div className="text-[11px] font-bold text-[#111115]">
-                    Prontas para upload ({pendingPreviews.length} selecionada(s)):
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-full bg-[#F3F4F8] border border-[#E4E4EC]">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setInputMode('upload')}
+                  className={`py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    inputMode === 'upload'
+                      ? 'bg-white text-[#111115] shadow-sm'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" /> Upload de Arquivo
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setInputMode('link')}
+                  className={`py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                    inputMode === 'link'
+                      ? 'bg-white text-[#111115] shadow-sm'
+                      : 'text-[#52525B]'
+                  }`}
+                >
+                  <Link2 className="w-3.5 h-3.5" /> Link Externo (URL)
+                </button>
+              </div>
+
+              {inputMode === 'upload' ? (
+                <div className="border-2 border-dashed border-[#9999FF]/60 bg-[#9999FF]/10 rounded-2xl p-5 space-y-3">
+                  <label className="block text-xs font-bold text-[#4848d6]">
+                    Selecionar Novas Artes (até {remainingSlots} imagem(ns))
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/*"
+                    multiple
+                    disabled={busy}
+                    onChange={handleSelectFiles}
+                    className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
+                  />
+                  {pendingPreviews.length > 0 && (
+                    <div className="space-y-2 pt-2">
+                      <div className="text-[11px] font-bold text-[#111115]">
+                        Prontas para upload ({pendingPreviews.length} selecionada(s)):
+                      </div>
+                      <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                        {pendingPreviews.map((src, idx) => (
+                          <img
+                            key={idx}
+                            src={src}
+                            alt={`Nova arte ${idx + 1}`}
+                            className="aspect-[4/5] w-full object-cover rounded-xl border border-[#9999FF]"
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="border border-[#9999FF]/50 bg-[#FAFAFC] rounded-2xl p-4 space-y-3">
+                  <label className="block text-xs font-bold text-[#111115]">
+                    Colar Link(s) Externo(s) das Imagens (Postimages, Imgur, etc.)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={externalUrlInput}
+                      disabled={busy}
+                      onChange={(e) => setExternalUrlInput(e.target.value)}
+                      placeholder="https://i.postimg.cc/.../arte.jpg (separe vários com vírgula)"
+                      className="flex-1 bg-white border border-[#E4E4EC] focus:border-[#0055FF] focus:outline-none px-4 py-2.5 text-sm rounded-xl"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleAddExternalUrl}
+                      className="px-4 py-2.5 rounded-xl bg-[#111115] hover:bg-[#0055FF] text-white text-xs font-bold transition-colors shrink-0"
+                    >
+                      + Adicionar
+                    </button>
                   </div>
-                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
-                    {pendingPreviews.map((src, idx) => (
-                      <img
-                        key={idx}
-                        src={src}
-                        alt={`Nova arte ${idx + 1}`}
-                        className="aspect-[4/5] w-full object-cover rounded-xl border border-[#9999FF]"
-                      />
-                    ))}
-                  </div>
+                  <p className="text-[11px] text-[#52525B]">
+                    Salva a URL diretamente no Firestore sem usar o Firebase Storage.
+                  </p>
                 </div>
               )}
             </div>

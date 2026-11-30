@@ -273,6 +273,10 @@ export const AdminDashboard = () => {
     description: '',
     nodes: 'Composição Digital & Color Grading',
   });
+  const [rawSourceMode, setRawSourceMode] = useState('upload');
+  const [vfxSourceMode, setVfxSourceMode] = useState('upload');
+  const [rawUrlInput, setRawUrlInput] = useState('');
+  const [vfxUrlInput, setVfxUrlInput] = useState('');
   const [rawFile, setRawFile] = useState(null);
   const [vfxFile, setVfxFile] = useState(null);
   const [rawPreview, setRawPreview] = useState('');
@@ -284,6 +288,8 @@ export const AdminDashboard = () => {
     category: 'Direção de Arte',
     layoutType: 'cards_3d',
   });
+  const [designSourceMode, setDesignSourceMode] = useState('upload');
+  const [designUrlsInput, setDesignUrlsInput] = useState('');
   const [designFiles, setDesignFiles] = useState([]);
   const [designPreviews, setDesignPreviews] = useState([]);
 
@@ -302,6 +308,8 @@ export const AdminDashboard = () => {
     description: '',
     sampleRate: '48kHz / 24-Bit',
   });
+  const [audioSourceMode, setAudioSourceMode] = useState('upload');
+  const [audioUrlInput, setAudioUrlInput] = useState('');
   const [audioFile, setAudioFile] = useState(null);
 
   const sensors = useSensors(
@@ -433,13 +441,21 @@ export const AdminDashboard = () => {
     });
     setRawFile(null);
     setVfxFile(null);
+    setRawSourceMode('upload');
+    setVfxSourceMode('upload');
+    setRawUrlInput('');
+    setVfxUrlInput('');
     setDesignForm({
       title: '',
       category: 'Direção de Arte',
       layoutType: 'cards_3d',
     });
+    setDesignSourceMode('upload');
+    setDesignUrlsInput('');
     setDesignFiles([]);
     setAudioForm({ title: '', description: '', sampleRate: '48kHz / 24-Bit' });
+    setAudioSourceMode('upload');
+    setAudioUrlInput('');
     setAudioFile(null);
   };
 
@@ -474,6 +490,12 @@ export const AdminDashboard = () => {
       });
     } else if (activeTab === 'designs') {
       setDesignFiles([]);
+      setDesignSourceMode('upload');
+      setDesignUrlsInput(
+        Array.isArray(item.images) && item.images.length > 0
+          ? item.images.join('\n')
+          : item.imageUrl || ''
+      );
       setDesignForm({
         title: item.title || '',
         category: item.category || 'Direção de Arte',
@@ -482,6 +504,10 @@ export const AdminDashboard = () => {
     } else if (activeTab === 'vfx') {
       setRawFile(null);
       setVfxFile(null);
+      setRawSourceMode('upload');
+      setVfxSourceMode('upload');
+      setRawUrlInput(item.rawImageUrl || '');
+      setVfxUrlInput(item.vfxImageUrl || '');
       setVfxForm({
         title: item.title || '',
         description: item.description || '',
@@ -496,6 +522,8 @@ export const AdminDashboard = () => {
       });
     } else if (activeTab === 'audio') {
       setAudioFile(null);
+      setAudioSourceMode('upload');
+      setAudioUrlInput(item.audioUrl || '');
       setAudioForm({
         title: item.title || '',
         description: item.description || '',
@@ -690,16 +718,26 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: VFX (Criação ou Edição)
+  // HANDLER: VFX (Criação ou Edição — Upload de Arquivo ou Link Externo)
   const handleVfxSubmit = async (e) => {
     e.preventDefault();
     const isEditingThis =
       editingItem && editingItem.collection === 'vfx_projects';
 
-    if (!isEditingThis && (!rawFile || !vfxFile)) {
+    const hasRawLink = rawSourceMode === 'link' && rawUrlInput.trim().length > 0;
+    const hasVfxLink = vfxSourceMode === 'link' && vfxUrlInput.trim().length > 0;
+
+    if (!isEditingThis && !hasRawLink && !rawFile) {
       setAlert({
         type: 'error',
-        text: 'Selecione as duas imagens: Antes (Sem Efeito) e Depois (Com Efeito).',
+        text: 'Informe a Imagem Antes (Upload de Arquivo ou Link Externo).',
+      });
+      return;
+    }
+    if (!isEditingThis && !hasVfxLink && !vfxFile) {
+      setAlert({
+        type: 'error',
+        text: 'Informe a Imagem Depois (Upload de Arquivo ou Link Externo).',
       });
       return;
     }
@@ -715,7 +753,9 @@ export const AdminDashboard = () => {
         .replace(/[^a-z0-9]/g, '_')
         .slice(0, 32);
 
-      if (rawFile) {
+      if (hasRawLink) {
+        rawImageUrl = rawUrlInput.trim();
+      } else if (rawFile) {
         if (isFirebaseConfigured) {
           try {
             const rawRef = ref(storage, `vfx_images/${ts}_${slug}_raw_${rawFile.name}`);
@@ -729,7 +769,9 @@ export const AdminDashboard = () => {
         }
       }
 
-      if (vfxFile) {
+      if (hasVfxLink) {
+        vfxImageUrl = vfxUrlInput.trim();
+      } else if (vfxFile) {
         if (isFirebaseConfigured) {
           try {
             const vfxRef = ref(storage, `vfx_images/${ts}_${slug}_vfx_${vfxFile.name}`);
@@ -792,16 +834,25 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: DESIGN (Criação ou Edição)
+  // HANDLER: DESIGN (Criação ou Edição — Upload de Arquivo ou Link Externo)
   const handleDesignSubmit = async (e) => {
     e.preventDefault();
     const isEditingThis =
       editingItem && editingItem.collection === 'designs';
 
-    if (!isEditingThis && (!designFiles || designFiles.length === 0)) {
+    const parsedExternalUrls =
+      designSourceMode === 'link'
+        ? designUrlsInput
+            .split(/[\n,]+/)
+            .map((u) => u.trim())
+            .filter(Boolean)
+        : [];
+    const hasExternalLinks = parsedExternalUrls.length > 0;
+
+    if (!isEditingThis && !hasExternalLinks && (!designFiles || designFiles.length === 0)) {
       setAlert({
         type: 'error',
-        text: 'Selecione pelo menos uma imagem para o projeto de Design.',
+        text: 'Envie pelo menos uma imagem ou cole um Link Externo (URL) para o projeto de Design.',
       });
       return;
     }
@@ -814,7 +865,9 @@ export const AdminDashboard = () => {
         ? editingItem.item.images || [editingItem.item.imageUrl]
         : [];
 
-      if (designFiles && designFiles.length > 0) {
+      if (hasExternalLinks) {
+        uploadedUrls = parsedExternalUrls;
+      } else if (designFiles && designFiles.length > 0) {
         uploadedUrls = [];
         const ts = Date.now();
         for (let i = 0; i < designFiles.length; i++) {
@@ -942,16 +995,18 @@ export const AdminDashboard = () => {
     }
   };
 
-  // HANDLER: ÁUDIO (Criação ou Edição)
+  // HANDLER: ÁUDIO (Criação ou Edição — Upload de Arquivo ou Link Externo)
   const handleAudioSubmit = async (e) => {
     e.preventDefault();
     const isEditingThis =
       editingItem && editingItem.collection === 'audio_tracks';
 
-    if (!isEditingThis && !audioFile) {
+    const hasAudioLink = audioSourceMode === 'link' && audioUrlInput.trim().length > 0;
+
+    if (!isEditingThis && !hasAudioLink && !audioFile) {
       setAlert({
         type: 'error',
-        text: 'Selecione um arquivo de áudio (.mp3 ou .wav).',
+        text: 'Selecione um arquivo de áudio (.mp3 / .wav) ou cole um Link Externo (URL).',
       });
       return;
     }
@@ -961,7 +1016,10 @@ export const AdminDashboard = () => {
       let audioUrl = isEditingThis ? editingItem.item.audioUrl : '';
       let fileName = isEditingThis ? editingItem.item.fileName : '';
 
-      if (audioFile) {
+      if (hasAudioLink) {
+        audioUrl = audioUrlInput.trim();
+        fileName = 'link-externo';
+      } else if (audioFile) {
         fileName = audioFile.name;
         if (isFirebaseConfigured) {
           const ts = Date.now();
@@ -1490,24 +1548,73 @@ export const AdminDashboard = () => {
                         />
                       </div>
 
-                      <div className="border-2 border-dashed border-[#31A8FF]/50 bg-[#31A8FF]/5 rounded-2xl p-5">
-                        <label className="block text-xs font-bold text-[#0974c2] mb-2">
-                          {isEditingCurrentTab
-                            ? 'Substituir Imagens (Opcional — deixe vazio para manter as atuais)'
-                            : designForm.layoutType === 'cards_3d'
-                            ? 'Selecionar Imagens (Suporta Múltiplos Arquivos) *'
-                            : 'Selecionar Imagem Principal *'}
-                        </label>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          multiple={designForm.layoutType === 'cards_3d'}
-                          required={!isEditingCurrentTab}
-                          onChange={(e) =>
-                            setDesignFiles(Array.from(e.target.files || []))
-                          }
-                          className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#31A8FF] file:text-white file:font-bold cursor-pointer"
-                        />
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-bold text-[#111115]">
+                            Mídia do Projeto de Design *
+                          </label>
+                          <div className="inline-flex p-0.5 rounded-full bg-[#F3F4F8] border border-[#E4E4EC]">
+                            <button
+                              type="button"
+                              onClick={() => setDesignSourceMode('upload')}
+                              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                                designSourceMode === 'upload'
+                                  ? 'bg-white text-[#111115] shadow-sm'
+                                  : 'text-[#52525B]'
+                              }`}
+                            >
+                              Upload de Arquivo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDesignSourceMode('link')}
+                              className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                                designSourceMode === 'link'
+                                  ? 'bg-white text-[#111115] shadow-sm'
+                                  : 'text-[#52525B]'
+                              }`}
+                            >
+                              Link Externo (URL)
+                            </button>
+                          </div>
+                        </div>
+
+                        {designSourceMode === 'upload' ? (
+                          <div className="border-2 border-dashed border-[#31A8FF]/50 bg-[#31A8FF]/5 rounded-2xl p-5">
+                            <label className="block text-xs font-bold text-[#0974c2] mb-2">
+                              {isEditingCurrentTab
+                                ? 'Substituir Imagens (Opcional — deixe vazio para manter as atuais)'
+                                : designForm.layoutType === 'cards_3d'
+                                ? 'Selecionar Imagens (Suporta Múltiplos Arquivos) *'
+                                : 'Selecionar Imagem Principal *'}
+                            </label>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple={designForm.layoutType === 'cards_3d'}
+                              onChange={(e) =>
+                                setDesignFiles(Array.from(e.target.files || []))
+                              }
+                              className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#31A8FF] file:text-white file:font-bold cursor-pointer"
+                            />
+                          </div>
+                        ) : (
+                          <div className="border border-[#31A8FF]/50 bg-[#FAFAFC] rounded-2xl p-4 space-y-2">
+                            <label className="block text-xs font-bold text-[#0974c2]">
+                              Link(s) Externo(s) das Imagens (Postimages, Imgur, etc.)
+                            </label>
+                            <input
+                              type="text"
+                              value={designUrlsInput}
+                              onChange={(e) => setDesignUrlsInput(e.target.value)}
+                              placeholder="https://i.postimg.cc/.../arte1.jpg (separe várias URLs com vírgula)"
+                              className="w-full bg-white border border-[#E4E4EC] focus:border-[#31A8FF] focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
+                            />
+                            <p className="text-[11px] text-[#52525B]">
+                              Salva diretamente no Firestore sem fazer upload para o Firebase Storage.
+                            </p>
+                          </div>
+                        )}
                       </div>
 
                       {designPreviews.length > 0 && (
@@ -1580,34 +1687,105 @@ export const AdminDashboard = () => {
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-4">
-                          <label className="block text-xs font-bold text-[#111115] mb-2">
-                            1. Imagem Antes {isEditingCurrentTab ? '(Opcional)' : '*'}
-                          </label>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            required={!isEditingCurrentTab}
-                            onChange={(e) => setRawFile(e.target.files?.[0] || null)}
-                            className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border file:border-[#E4E4EC] file:bg-white file:text-[#111115] file:font-bold cursor-pointer"
-                          />
+                        <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-xs font-bold text-[#111115]">
+                              1. Imagem Antes {isEditingCurrentTab ? '(Opcional)' : '*'}
+                            </label>
+                            <div className="inline-flex p-0.5 rounded-full bg-white border border-[#E4E4EC]">
+                              <button
+                                type="button"
+                                onClick={() => setRawSourceMode('upload')}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  rawSourceMode === 'upload'
+                                    ? 'bg-[#111115] text-white'
+                                    : 'text-[#52525B]'
+                                }`}
+                              >
+                                Upload
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setRawSourceMode('link')}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  rawSourceMode === 'link'
+                                    ? 'bg-[#111115] text-white'
+                                    : 'text-[#52525B]'
+                                }`}
+                              >
+                                Link URL
+                              </button>
+                            </div>
+                          </div>
+                          {rawSourceMode === 'upload' ? (
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => setRawFile(e.target.files?.[0] || null)}
+                              className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border file:border-[#E4E4EC] file:bg-white file:text-[#111115] file:font-bold cursor-pointer"
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              value={rawUrlInput}
+                              onChange={(e) => setRawUrlInput(e.target.value)}
+                              placeholder="https://i.postimg.cc/.../antes.jpg"
+                              className="w-full bg-white border border-[#E4E4EC] focus:border-[#9999FF] focus:outline-none px-3 py-2 text-xs text-[#111115] rounded-xl"
+                            />
+                          )}
                         </div>
 
-                        <div className="border border-[#9999FF]/50 bg-[#9999FF]/10 rounded-2xl p-4">
-                          <label className="block text-xs font-bold text-[#4848d6] mb-2">
-                            2. Imagem Depois {isEditingCurrentTab ? '(Opcional)' : '*'}
-                          </label>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            required={!isEditingCurrentTab}
-                            onChange={(e) => setVfxFile(e.target.files?.[0] || null)}
-                            className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
-                          />
+                        <div className="border border-[#9999FF]/50 bg-[#9999FF]/10 rounded-2xl p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block text-xs font-bold text-[#4848d6]">
+                              2. Imagem Depois {isEditingCurrentTab ? '(Opcional)' : '*'}
+                            </label>
+                            <div className="inline-flex p-0.5 rounded-full bg-white border border-[#9999FF]/40">
+                              <button
+                                type="button"
+                                onClick={() => setVfxSourceMode('upload')}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  vfxSourceMode === 'upload'
+                                    ? 'bg-[#9999FF] text-[#111115]'
+                                    : 'text-[#52525B]'
+                                }`}
+                              >
+                                Upload
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setVfxSourceMode('link')}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  vfxSourceMode === 'link'
+                                    ? 'bg-[#9999FF] text-[#111115]'
+                                    : 'text-[#52525B]'
+                                }`}
+                              >
+                                Link URL
+                              </button>
+                            </div>
+                          </div>
+                          {vfxSourceMode === 'upload' ? (
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => setVfxFile(e.target.files?.[0] || null)}
+                              className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              value={vfxUrlInput}
+                              onChange={(e) => setVfxUrlInput(e.target.value)}
+                              placeholder="https://i.postimg.cc/.../depois.jpg"
+                              className="w-full bg-white border border-[#9999FF]/50 focus:border-[#4848d6] focus:outline-none px-3 py-2 text-xs text-[#111115] rounded-xl"
+                            />
+                          )}
                         </div>
                       </div>
 
-                      {rawPreview && vfxPreview && (
+                      {(rawPreview || (rawSourceMode === 'link' && rawUrlInput.trim())) &&
+                        (vfxPreview || (vfxSourceMode === 'link' && vfxUrlInput.trim())) && (
                         <div className="border border-[#E4E4EC] bg-[#FAFAFC] rounded-2xl p-3 space-y-2">
                           <div className="text-xs font-bold text-[#31A8FF]">
                             Preview Antes / Depois
@@ -1615,10 +1793,24 @@ export const AdminDashboard = () => {
                           <div className="aspect-video overflow-hidden rounded-xl border border-[#E4E4EC]">
                             <ReactCompareSlider
                               itemOne={
-                                <ReactCompareSliderImage src={rawPreview} alt="Antes" />
+                                <ReactCompareSliderImage
+                                  src={
+                                    rawSourceMode === 'link' && rawUrlInput.trim()
+                                      ? rawUrlInput.trim()
+                                      : rawPreview
+                                  }
+                                  alt="Antes"
+                                />
                               }
                               itemTwo={
-                                <ReactCompareSliderImage src={vfxPreview} alt="Depois" />
+                                <ReactCompareSliderImage
+                                  src={
+                                    vfxSourceMode === 'link' && vfxUrlInput.trim()
+                                      ? vfxUrlInput.trim()
+                                      : vfxPreview
+                                  }
+                                  alt="Depois"
+                                />
                               }
                             />
                           </div>
@@ -1759,18 +1951,53 @@ export const AdminDashboard = () => {
                         />
                       </div>
 
-                      <div className="border border-[#00E4B5]/50 bg-[#00E4B5]/5 rounded-2xl p-4">
-                        <label className="block text-xs font-bold text-[#008a6e] mb-2">
-                          Arquivo de Áudio (.mp3 ou .wav){' '}
-                          {isEditingCurrentTab ? '(Opcional)' : '*'}
-                        </label>
-                        <input
-                          type="file"
-                          accept=".mp3,.wav,audio/*"
-                          required={!isEditingCurrentTab}
-                          onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
-                          className="w-full text-xs text-[#52525B] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#00E4B5] file:text-[#111115] file:font-bold cursor-pointer"
-                        />
+                      <div className="border border-[#00E4B5]/50 bg-[#00E4B5]/5 rounded-2xl p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-bold text-[#008a6e]">
+                            Áudio (.mp3 ou .wav) {isEditingCurrentTab ? '(Opcional)' : '*'}
+                          </label>
+                          <div className="inline-flex p-0.5 rounded-full bg-white border border-[#00E4B5]/40">
+                            <button
+                              type="button"
+                              onClick={() => setAudioSourceMode('upload')}
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                audioSourceMode === 'upload'
+                                  ? 'bg-[#00E4B5] text-[#111115]'
+                                  : 'text-[#52525B]'
+                              }`}
+                            >
+                              Upload de Arquivo
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAudioSourceMode('link')}
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                                audioSourceMode === 'link'
+                                  ? 'bg-[#00E4B5] text-[#111115]'
+                                  : 'text-[#52525B]'
+                              }`}
+                            >
+                              Link Externo (URL)
+                            </button>
+                          </div>
+                        </div>
+
+                        {audioSourceMode === 'upload' ? (
+                          <input
+                            type="file"
+                            accept=".mp3,.wav,audio/*"
+                            onChange={(e) => setAudioFile(e.target.files?.[0] || null)}
+                            className="w-full text-xs text-[#52525B] file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#00E4B5] file:text-[#111115] file:font-bold cursor-pointer"
+                          />
+                        ) : (
+                          <input
+                            type="text"
+                            value={audioUrlInput}
+                            onChange={(e) => setAudioUrlInput(e.target.value)}
+                            placeholder="https://.../trilha.mp3"
+                            className="w-full bg-white border border-[#E4E4EC] focus:border-[#00E4B5] focus:outline-none px-4 py-2.5 text-sm text-[#111115] rounded-xl"
+                          />
+                        )}
                       </div>
 
                       <button
