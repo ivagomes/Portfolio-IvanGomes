@@ -62,6 +62,7 @@ import { useAuth } from '../context/AuthContext';
 import { VideoBlockBuilder } from '../components/admin/VideoBlockBuilder';
 import {
   addLocalCollectionItem,
+  extractYouTubeId,
   getLocalCollections,
   isVerticalVideoItem,
   removeLocalCollectionItem,
@@ -69,6 +70,7 @@ import {
   sortByOrder,
   updateLocalCollectionItem,
 } from '../utils/nleStore';
+import { isPageBlocksDoc } from '../utils/videoBlocks';
 
 const INGEST_CHANNELS = [
   {
@@ -376,7 +378,11 @@ export const AdminDashboard = () => {
         })
       );
       setCollectionsData({
-        videos: sortByOrder([...(remote.videos || []), ...(local.videos || [])]),
+        videos: sortByOrder(
+          [...(remote.videos || []), ...(local.videos || [])].filter(
+            (v) => !isPageBlocksDoc(v)
+          )
+        ),
         vfx_projects: sortByOrder([
           ...(remote.vfx_projects || []),
           ...(local.vfx_projects || []),
@@ -582,9 +588,12 @@ export const AdminDashboard = () => {
     setAlert(null);
 
     try {
+      const rawLink = videoForm.videoUrl.trim();
+      const extractedYtId =
+        videoSourceMode === 'link' ? extractYouTubeId(rawLink) : null;
       let finalVideoUrl =
-        videoSourceMode === 'link' && videoForm.videoUrl.trim()
-          ? videoForm.videoUrl.trim()
+        videoSourceMode === 'link' && rawLink
+          ? extractedYtId || rawLink
           : isEditingThis
           ? editingItem.item.videoUrl
           : '';
@@ -1175,6 +1184,7 @@ export const AdminDashboard = () => {
             {activeTab === 'videos' ? (
               <VideoBlockBuilder
                 legacyVideos={collectionsData.videos}
+                legacyDesigns={collectionsData.designs}
                 appendLog={appendLog}
               />
             ) : (
@@ -1347,7 +1357,7 @@ export const AdminDashboard = () => {
                       ) : (
                         <div>
                           <label className="block text-xs font-bold text-[#111115] mb-1.5">
-                            URL do Vídeo (YouTube, Shorts, Instagram Reels, Vimeo ou MP4) *
+                            URL do Vídeo (YouTube Padrão ou YouTube Shorts) *
                           </label>
                           <input
                             type="url"
@@ -1356,7 +1366,7 @@ export const AdminDashboard = () => {
                             onChange={(e) =>
                               setVideoForm({ ...videoForm, videoUrl: e.target.value })
                             }
-                            placeholder="https://www.youtube.com/watch?v=... ou https://www.instagram.com/reel/..."
+                            placeholder="https://www.youtube.com/watch?v=... ou https://www.youtube.com/shorts/..."
                             className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#EA77FF] focus:bg-white focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                           />
                         </div>

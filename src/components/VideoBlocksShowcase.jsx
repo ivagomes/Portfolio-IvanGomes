@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AnimatePresence,
   motion,
@@ -11,15 +11,18 @@ import {
 import { Volume2, VolumeX } from 'lucide-react';
 import {
   BLOCK_TYPES,
+  buildYouTubeEmbedUrl,
+  extractMarqueeImagesFromDesigns,
   getEmbedForSlot,
   getSlotThumbnail,
   isSlotFilled,
 } from '../utils/videoBlocks';
 
-/* Thresholds com histerese: capas viram vídeo ao alinhar e voltam a ser capas ao reempilhar. */
-const ALIGN_ON = 0.97;
-const ALIGN_OFF = 0.85;
-const CROSSFADE = { duration: 0.6, ease: [0.16, 1, 0.3, 1] };
+/* Thresholds com histerese: capas viram iframe/vídeo quando o deck alinha e o scroll assenta. */
+const ALIGN_ON = 0.93;
+const ALIGN_OFF = 0.82;
+const SCROLL_SETTLE_MS = 180;
+const CROSSFADE = { duration: 0.65, ease: [0.16, 1, 0.3, 1] };
 
 const VIGNETTE_MASK = {
   WebkitMaskImage: 'radial-gradient(ellipse, black 70%, transparent 100%)',
@@ -40,33 +43,25 @@ const useIsDesktop = () => {
   return isDesktop;
 };
 
-const withParams = (src, params) => `${src}${src.includes('?') ? '&' : '?'}${params}`;
-
-const buildIframeSrc = (embed, { muted }) => {
-  if (embed.platform === 'youtube' || embed.platform === 'youtube_shorts') {
-    const id = (embed.src.match(/embed\/([a-zA-Z0-9_-]{11})/) || [])[1];
-    return withParams(
-      embed.src,
-      `autoplay=1&mute=${muted ? 1 : 0}&controls=0&playsinline=1&loop=1${id ? `&playlist=${id}` : ''}`
-    );
-  }
-  if (embed.platform === 'vimeo') {
-    return withParams(embed.src, `autoplay=1&muted=${muted ? 1 : 0}&loop=1&background=${muted ? 1 : 0}`);
-  }
-  return embed.src;
-};
-
 /** Placeholder elegante quando não há capa cadastrada. */
 const ThumbPlaceholder = ({ title }) => (
-  <div className="absolute inset-0 bg-gradient-to-br from-[#1b1b22] via-[#2a1730] to-[#14142a] flex items-end p-5">
+  <div className="absolute inset-0 z-20 pointer-events-none bg-gradient-to-br from-[#1b1b22] via-[#2a1730] to-[#14142a] flex items-end p-5">
     <span className="font-display text-white/80 text-sm font-bold line-clamp-2">{title}</span>
   </div>
 );
 
 /* ================================================================
- * FACADE — capa (img) → crossfade → mídia real (video / iframe)
+ * FACADE — capa (hqdefault.jpg) na frente → fade-in revelando o
+ * <iframe> do YouTube (ou <video>) por trás quando o scroll assenta
  * ================================================================ */
-const FacadeMedia = ({ slot, showMedia, muted, videoRef, onPausedChange, objectFit = 'object-cover' }) => {
+const FacadeMedia = ({
+  slot,
+  showMedia,
+  muted,
+  videoRef,
+  onPausedChange,
+  objectFit = 'object-cover',
+}) => {
   const embed = getEmbedForSlot(slot);
   const thumb = getSlotThumbnail(slot);
   const [mediaReady, setMediaReady] = useState(false);
@@ -75,36 +70,25 @@ const FacadeMedia = ({ slot, showMedia, muted, videoRef, onPausedChange, objectF
     if (!showMedia) setMediaReady(false);
   }, [showMedia]);
 
+  const youtubeSrc = embed.videoId
+    ? buildYouTubeEmbedUrl(embed.videoId, { muted })
+    : embed.src;
+
   return (
     <>
-      {thumb ? (
-        <motion.img
-          src={thumb}
-          alt={slot.title || ''}
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          initial={false}
-          animate={{ opacity: mediaReady ? 0 : 1 }}
-          transition={CROSSFADE}
-          className={`absolute inset-0 w-full h-full ${objectFit}`}
-        />
-      ) : (
-        !mediaReady && <ThumbPlaceholder title={slot.title} />
-      )}
-
+      {/* Camada de mídia por trás da capa (só existe no DOM após a animação assentar) */}
       {showMedia &&
         (embed.type === 'iframe' ? (
           <motion.iframe
-            key={`${embed.src}-${muted ? 'm' : 's'}`}
-            src={buildIframeSrc(embed, { muted })}
-            title={slot.title || 'Vídeo'}
-            onLoad={() => setTimeout(() => setMediaReady(true), 500)}
+            key={`${embed.videoId || embed.src}-${muted ? 'm' : 's'}`}
+            src={youtubeSrc}
+            title={slot.title || 'Vídeo YouTube'}
+            onLoad={() => setTimeout(() => setMediaReady(true), 420)}
             initial={{ opacity: 0 }}
             animate={{ opacity: mediaReady ? 1 : 0 }}
             transition={CROSSFADE}
-            className="absolute inset-0 w-full h-full border-0 pointer-events-none"
-            allow="autoplay; encrypted-media; picture-in-picture"
+            className="absolute inset-0 z-10 w-full h-full border-0 pointer-events-none"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           />
         ) : (
           <motion.video
@@ -121,9 +105,26 @@ const FacadeMedia = ({ slot, showMedia, muted, videoRef, onPausedChange, objectF
             initial={{ opacity: 0 }}
             animate={{ opacity: mediaReady ? 1 : 0 }}
             transition={CROSSFADE}
-            className={`absolute inset-0 w-full h-full ${objectFit}`}
+            className={`absolute inset-0 z-10 w-full h-full ${objectFit}`}
           />
         ))}
+
+      {/* Capa estática (hqdefault.jpg ou upload) que conduz toda a coreografia de scroll */}
+      {thumb ? (
+        <motion.img
+          src={thumb}
+          alt={slot.title || ''}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          initial={false}
+          animate={{ opacity: mediaReady && showMedia ? 0 : 1 }}
+          transition={CROSSFADE}
+          className={`pointer-events-none absolute inset-0 z-20 w-full h-full ${objectFit}`}
+        />
+      ) : (
+        !(mediaReady && showMedia) && <ThumbPlaceholder title={slot.title} />
+      )}
     </>
   );
 };
@@ -157,8 +158,6 @@ const VerticalFacadeCard = ({
       el.play().catch(() => {});
     }
   }, [isFocused, showMedia]);
-
-  const embed = getEmbedForSlot(slot);
 
   return (
     <motion.div
@@ -197,8 +196,8 @@ const VerticalFacadeCard = ({
             videoRef={videoRef}
           />
 
-          {showMedia && embed.type === 'direct' && (
-            <span className="pointer-events-none absolute top-3 right-3 w-8 h-8 rounded-full bg-[#111115]/55 backdrop-blur-md flex items-center justify-center text-white">
+          {showMedia && (
+            <span className="pointer-events-none absolute top-3 right-3 z-30 w-8 h-8 rounded-full bg-[#111115]/55 backdrop-blur-md flex items-center justify-center text-white">
               {isFocused ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </span>
           )}
@@ -231,9 +230,10 @@ const GRID_COLS = {
 const VerticalFacadeGrid = ({ block, focusedId, onToggleFocus }) => {
   const slots = block.slots.filter(isSlotFilled);
   const containerRef = useRef(null);
+  const settleTimerRef = useRef(null);
   const isDesktop = useIsDesktop();
   const inView = useInView(containerRef, { amount: 0.35 });
-  const [aligned, setAligned] = useState(false);
+  const [settled, setSettled] = useState(false);
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -241,19 +241,43 @@ const VerticalFacadeGrid = ({ block, focusedId, onToggleFocus }) => {
   });
   const progress = useSpring(scrollYProgress, { stiffness: 90, damping: 24, restDelta: 0.001 });
 
-  // GATILHO DE TROCA: quando o deck termina de se alinhar, as capas cedem lugar aos <video>.
+  const scheduleSettleCheck = (val) => {
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+    if (val >= ALIGN_ON) {
+      settleTimerRef.current = setTimeout(() => {
+        setSettled(true);
+      }, SCROLL_SETTLE_MS);
+    } else if (val < ALIGN_OFF) {
+      setSettled(false);
+    }
+  };
+
+  // GATILHO DE TROCA: somente quando as 3 cartas estão alinhadas E o scroll/animação parar.
   useMotionValueEvent(progress, 'change', (v) => {
     if (!isDesktop) return;
-    if (v >= ALIGN_ON) setAligned(true);
-    else if (v < ALIGN_OFF) setAligned(false);
+    scheduleSettleCheck(v);
   });
 
   useEffect(() => {
     if (isDesktop) {
-      if (progress.get() >= ALIGN_ON) setAligned(true);
-    } else {
-      setAligned(inView);
+      scheduleSettleCheck(progress.get());
+      const onWindowScroll = () => {
+        if (progress.get() >= ALIGN_ON) {
+          scheduleSettleCheck(progress.get());
+        }
+      };
+      window.addEventListener('scroll', onWindowScroll, { passive: true });
+      return () => {
+        window.removeEventListener('scroll', onWindowScroll);
+        if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+      };
     }
+    if (!inView) {
+      setSettled(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setSettled(true), SCROLL_SETTLE_MS);
+    return () => clearTimeout(t);
   }, [isDesktop, inView, progress]);
 
   if (slots.length === 0) return null;
@@ -276,10 +300,69 @@ const VerticalFacadeGrid = ({ block, focusedId, onToggleFocus }) => {
             centerOffset={(slots.length - 1) / 2 - idx}
             progress={progress}
             isDesktop={isDesktop}
-            showMedia={aligned || focusedId === slot.id}
+            showMedia={settled || focusedId === slot.id}
             isFocused={focusedId === slot.id}
             onToggleFocus={() => onToggleFocus(slot.id)}
           />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/* ================================================================
+ * BLOCO FAIXA CONTÍNUA DE ARTES (ImageMarquee — Infinite CSS Ticker)
+ * ================================================================ */
+const InfiniteImageMarquee = ({ block }) => {
+  const rawImages = Array.isArray(block?.images)
+    ? block.images.filter((img) => img && img.url).slice(0, 10)
+    : [];
+
+  if (rawImages.length === 0) return null;
+
+  // Garante largura suficiente antes de duplicar [originais + cópia exata à direita]
+  const baseImages =
+    rawImages.length >= 5
+      ? rawImages
+      : Array.from({ length: Math.ceil(6 / rawImages.length) }, () => rawImages).flat();
+
+  // Duplicação estrita: array original + cópia exata logo à direita para translateX(0) -> translateX(-50%)
+  const tickerTrack = [...baseImages, ...baseImages];
+  const durationSec = Math.min(45, Math.max(18, Number(block?.speedSeconds) || 26));
+
+  return (
+    <div className="relative z-10 w-full py-4 overflow-hidden select-none">
+      {/* Esfumaçado sutil nas laterais da faixa para fusão com #FAFAFC */}
+      <div
+        className="pointer-events-none absolute inset-y-0 left-0 w-16 sm:w-28 z-20"
+        style={{
+          background: 'linear-gradient(to right, #FAFAFC 0%, rgba(250,250,252,0) 100%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute inset-y-0 right-0 w-16 sm:w-28 z-20"
+        style={{
+          background: 'linear-gradient(to left, #FAFAFC 0%, rgba(250,250,252,0) 100%)',
+        }}
+      />
+
+      <div
+        className="flex w-max animate-marquee-ticker"
+        style={{ '--marquee-duration': `${durationSec}s` }}
+      >
+        {tickerTrack.map((img, idx) => (
+          <div key={`${img.id || 'art'}-${idx}`} className="shrink-0 pr-5 sm:pr-6">
+            <div className="h-56 sm:h-64 lg:h-72 aspect-[4/5] rounded-3xl overflow-hidden bg-white border border-[#E4E4EC] shadow-studio group">
+              <img
+                src={img.url}
+                alt={img.title || `Arte ${(idx % rawImages.length) + 1}`}
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+            </div>
+          </div>
         ))}
       </div>
     </div>
@@ -297,14 +380,14 @@ const HorizontalFacadeBlock = ({ block }) => {
   const [showMedia, setShowMedia] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
 
-  // Carrega a capa primeiro; só monta o vídeo quando o bloco está de fato na tela.
+  // Carrega a capa primeiro; só monta o vídeo quando o bloco está de fato na tela e o scroll assenta.
   useEffect(() => {
     if (!inView) {
       setShowMedia(false);
       setIsPaused(false);
       return undefined;
     }
-    const t = setTimeout(() => setShowMedia(true), 300);
+    const t = setTimeout(() => setShowMedia(true), 260);
     return () => clearTimeout(t);
   }, [inView]);
 
@@ -348,7 +431,7 @@ const HorizontalFacadeBlock = ({ block }) => {
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.9 }}
-              className="pointer-events-none absolute inset-0 flex items-center justify-center"
+              className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center"
             >
               <div className="w-16 h-16 rounded-full bg-white/85 backdrop-blur-md shadow-xl flex items-center justify-center">
                 <div className="w-0 h-0 border-y-[10px] border-y-transparent border-l-[16px] border-l-[#111115] ml-1" />
@@ -383,8 +466,9 @@ const HorizontalFacadeBlock = ({ block }) => {
 
 /* ================================================================
  * RENDERIZADOR DO BLOCK ENGINE
+ * Garante que o bloco ImageMarquee apareça ANTES do Vídeo Horizontal.
  * ================================================================ */
-export const VideoBlocksShowcase = ({ blocks = [] }) => {
+export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
   const [focusedId, setFocusedId] = useState(null);
 
   useEffect(() => {
@@ -396,20 +480,57 @@ export const VideoBlocksShowcase = ({ blocks = [] }) => {
 
   const toggleFocus = (id) => setFocusedId((prev) => (prev === id ? null : id));
 
+  const resolvedBlocks = useMemo(() => {
+    const list = Array.isArray(blocks) ? [...blocks] : [];
+    const hasMarqueeWithImages = list.some(
+      (b) => b?.type === BLOCK_TYPES.IMAGE_MARQUEE && Array.isArray(b.images) && b.images.length > 0
+    );
+
+    if (hasMarqueeWithImages) {
+      return list;
+    }
+
+    // Caso ainda não haja um ImageMarquee populado nos blocos salvos, injeta a faixa de artes ANTES do primeiro Vídeo Horizontal
+    const fallbackImages = extractMarqueeImagesFromDesigns(fallbackDesigns);
+    if (fallbackImages.length === 0) return list;
+
+    const marqueeBlock = {
+      id: 'auto-marquee-before-horizontal',
+      type: BLOCK_TYPES.IMAGE_MARQUEE,
+      title: 'Faixa Contínua de Artes',
+      speedSeconds: 26,
+      images: fallbackImages,
+      slots: [],
+    };
+
+    const filtered = list.filter((b) => b?.type !== BLOCK_TYPES.IMAGE_MARQUEE);
+    const firstHorizontalIdx = filtered.findIndex((b) => b?.type === BLOCK_TYPES.HORIZONTAL);
+    if (firstHorizontalIdx === -1) {
+      return [...filtered, marqueeBlock];
+    }
+    const next = [...filtered];
+    next.splice(firstHorizontalIdx, 0, marqueeBlock);
+    return next;
+  }, [blocks, fallbackDesigns]);
+
   return (
     <div className="relative space-y-20 lg:space-y-28">
-      {blocks.map((block) =>
-        block.type === BLOCK_TYPES.VERTICAL_GRID ? (
-          <VerticalFacadeGrid
-            key={block.id}
-            block={block}
-            focusedId={focusedId}
-            onToggleFocus={toggleFocus}
-          />
-        ) : (
-          <HorizontalFacadeBlock key={block.id} block={block} />
-        )
-      )}
+      {resolvedBlocks.map((block) => {
+        if (block.type === BLOCK_TYPES.VERTICAL_GRID) {
+          return (
+            <VerticalFacadeGrid
+              key={block.id}
+              block={block}
+              focusedId={focusedId}
+              onToggleFocus={toggleFocus}
+            />
+          );
+        }
+        if (block.type === BLOCK_TYPES.IMAGE_MARQUEE) {
+          return <InfiniteImageMarquee key={block.id} block={block} />;
+        }
+        return <HorizontalFacadeBlock key={block.id} block={block} />;
+      })}
 
       {/* Dimmer de foco para os vídeos verticais */}
       <AnimatePresence>

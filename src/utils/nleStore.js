@@ -324,77 +324,52 @@ export const sortByOrder = (items = []) => {
   });
 };
 
+export const YOUTUBE_ID_REGEX =
+  /(?:(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))|(?:youtu\.be\/))([a-zA-Z0-9_-]{11})|^([a-zA-Z0-9_-]{11})$/;
+
+export const extractYouTubeId = (input = "") => {
+  if (!input || typeof input !== "string") return null;
+  const trimmed = input.trim();
+  const match = trimmed.match(YOUTUBE_ID_REGEX);
+  return match ? match[1] || match[2] || null : null;
+};
+
+export const getYouTubeThumbnailUrl = (videoIdOrUrl = "") => {
+  const id = extractYouTubeId(videoIdOrUrl);
+  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : "";
+};
+
+export const buildYouTubeEmbedUrl = (videoId, { muted = true } = {}) => {
+  if (!videoId) return "";
+  const muteVal = muted ? 1 : 0;
+  return `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=${muteVal}&controls=0&modestbranding=1&rel=0&playsinline=1&loop=1&playlist=${videoId}`;
+};
+
 export const isVerticalVideoItem = (video) => {
   if (!video) return false;
   if (video.format === "vertical" || video.format === "9:16") return true;
   if (video.format === "horizontal" || video.format === "16:9") return false;
   const url = (video.videoUrl || "").toLowerCase();
-  if (
-    url.includes("/shorts/") ||
-    url.includes("/reel/") ||
-    url.includes("/reels/") ||
-    url.includes("tiktok.com")
-  ) {
+  if (url.includes("/shorts/")) {
     return true;
   }
   return false;
 };
 
-export const parseVideoEmbed = (url) => {
-  if (!url) return { type: "direct", platform: "file", src: "" };
-  const trimmed = url.trim();
+export const parseVideoEmbed = (urlOrId) => {
+  if (!urlOrId) return { type: "direct", platform: "file", videoId: null, src: "" };
+  const trimmed = String(urlOrId).trim();
 
-  const ytMatch = trimmed.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
-  );
-  if (ytMatch) {
-    const isShorts = trimmed.toLowerCase().includes("/shorts/");
+  const ytId = extractYouTubeId(trimmed);
+  if (ytId) {
     return {
       type: "iframe",
-      platform: isShorts ? "youtube_shorts" : "youtube",
-      src: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0&modestbranding=1`,
+      platform: "youtube",
+      videoId: ytId,
+      thumbnailUrl: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
+      src: buildYouTubeEmbedUrl(ytId, { muted: true }),
     };
   }
 
-  const vimeoMatch = trimmed.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-  if (vimeoMatch) {
-    return {
-      type: "iframe",
-      platform: "vimeo",
-      src: `https://player.vimeo.com/video/${vimeoMatch[1]}`,
-    };
-  }
-
-  const igMatch = trimmed.match(/instagram\.com\/(?:[a-zA-Z0-9_.]+\/)?(p|reel|reels|tv)\/([a-zA-Z0-9_-]+)/i);
-  if (igMatch) {
-    const rawType = igMatch[1].toLowerCase();
-    const normalizedType = rawType === "reels" ? "reel" : rawType;
-    const code = igMatch[2];
-    return {
-      type: "iframe",
-      platform: "instagram",
-      src: `https://www.instagram.com/${normalizedType}/${code}/embed/`,
-      originalUrl: trimmed,
-    };
-  }
-
-  const gdriveMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (gdriveMatch) {
-    return {
-      type: "iframe",
-      platform: "gdrive",
-      src: `https://drive.google.com/file/d/${gdriveMatch[1]}/preview`,
-    };
-  }
-
-  const tiktokMatch = trimmed.match(/tiktok\.com\/.*\/video\/(\d+)/i);
-  if (tiktokMatch) {
-    return {
-      type: "iframe",
-      platform: "tiktok",
-      src: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
-    };
-  }
-
-  return { type: "direct", platform: "file", src: trimmed };
+  return { type: "direct", platform: "file", videoId: null, src: trimmed };
 };

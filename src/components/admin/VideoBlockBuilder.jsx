@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -7,6 +7,7 @@ import {
   CircleCheck,
   GripVertical,
   ImagePlus,
+  Images,
   Link2,
   Loader2,
   Monitor,
@@ -21,15 +22,19 @@ import {
 import { db, isFirebaseConfigured } from '../../config/firebase';
 import {
   BLOCK_TYPES,
+  MAX_MARQUEE_IMAGES,
   PAGE_BLOCKS_DOC_ID,
   VERTICAL_GRID_SLOTS,
   captureVideoFrame,
   createBlock,
+  createMarqueeItem,
   createSlot,
   deriveBlocksFromVideos,
   describeStorageError,
+  extractYouTubeId,
   getLocalVideoBlocks,
   getSlotThumbnail,
+  getYouTubeThumbnailUrl,
   isSlotFilled,
   normalizeBlocks,
   saveVideoBlocks,
@@ -37,17 +42,23 @@ import {
 } from '../../utils/videoBlocks';
 
 const BLOCK_META = {
-  [BLOCK_TYPES.HORIZONTAL]: {
-    label: 'Linha Horizontal',
-    hint: '1 vídeo 16:9 em largura total',
-    icon: Monitor,
-    accent: '#EA77FF',
-  },
   [BLOCK_TYPES.VERTICAL_GRID]: {
-    label: 'Linha Vertical',
+    label: 'Linha Vertical (3 × 9:16)',
     hint: `Exatamente ${VERTICAL_GRID_SLOTS} vídeos 9:16 (deck de cartas)`,
     icon: Smartphone,
     accent: '#31A8FF',
+  },
+  [BLOCK_TYPES.IMAGE_MARQUEE]: {
+    label: 'Faixa Contínua de Artes (ImageMarquee)',
+    hint: `Carrossel infinito horizontal (até ${MAX_MARQUEE_IMAGES} imagens)`,
+    icon: Images,
+    accent: '#9999FF',
+  },
+  [BLOCK_TYPES.HORIZONTAL]: {
+    label: 'Linha Horizontal (16:9)',
+    hint: '1 vídeo 16:9 em largura total',
+    icon: Monitor,
+    accent: '#EA77FF',
   },
 };
 
@@ -115,9 +126,13 @@ const InsertDivider = ({ onInsert, hidden, alwaysVisible = false }) => {
             initial={{ opacity: 0, y: -4, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.97 }}
-            className="absolute top-full mt-1 z-30 bg-white border border-[#E4E4EC] rounded-2xl shadow-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 w-[min(92vw,460px)]"
+            className="absolute top-full mt-1 z-30 bg-white border border-[#E4E4EC] rounded-2xl shadow-xl p-2 grid grid-cols-1 sm:grid-cols-3 gap-2 w-[min(94vw,640px)]"
           >
-            {[BLOCK_TYPES.HORIZONTAL, BLOCK_TYPES.VERTICAL_GRID].map((type) => {
+            {[
+              BLOCK_TYPES.VERTICAL_GRID,
+              BLOCK_TYPES.IMAGE_MARQUEE,
+              BLOCK_TYPES.HORIZONTAL,
+            ].map((type) => {
               const meta = BLOCK_META[type];
               const Icon = meta.icon;
               return (
@@ -130,9 +145,9 @@ const InsertDivider = ({ onInsert, hidden, alwaysVisible = false }) => {
                   }}
                   className="text-left p-3 rounded-xl border border-[#E4E4EC] hover:border-[#0055FF] hover:bg-[#0055FF]/5 transition-colors"
                 >
-                  <div className="flex items-center gap-2 font-display text-sm font-black text-[#111115]">
-                    <Icon className="w-4 h-4" style={{ color: meta.accent }} />
-                    {meta.label}
+                  <div className="flex items-center gap-2 font-display text-xs font-black text-[#111115]">
+                    <Icon className="w-4 h-4 shrink-0" style={{ color: meta.accent }} />
+                    <span className="truncate">{meta.label}</span>
                   </div>
                   <div className="text-[11px] text-[#52525B] mt-0.5">{meta.hint}</div>
                 </button>
@@ -145,10 +160,11 @@ const InsertDivider = ({ onInsert, hidden, alwaysVisible = false }) => {
   );
 };
 
-/* ---------------- Tile de slot ---------------- */
+/* ---------------- Tile de slot de vídeo ---------------- */
 const SlotTile = ({ slot, vertical, onEdit, onClear }) => {
   const filled = isSlotFilled(slot);
   const thumb = filled ? getSlotThumbnail(slot) : '';
+  const ytId = filled ? extractYouTubeId(slot.videoId || slot.videoUrl || '') : null;
 
   if (!filled) {
     return (
@@ -176,13 +192,15 @@ const SlotTile = ({ slot, vertical, onEdit, onClear }) => {
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-[#1b1b22] to-[#2a1730]" />
       )}
-      {!slot.thumbnailUrl && (
-        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-400 text-[#111115] text-[10px] font-bold">
-          Sem capa
+      {ytId && (
+        <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#111115]/80 text-white text-[10px] font-bold backdrop-blur-md">
+          YT • {ytId}
         </span>
       )}
       <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 to-transparent">
-        <div className="font-display text-xs font-bold text-white truncate">{slot.title || 'Sem título'}</div>
+        <div className="font-display text-xs font-bold text-white truncate">
+          {slot.title || 'Sem título'}
+        </div>
       </div>
       <div className="absolute inset-0 bg-[#111115]/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
         <button
@@ -205,7 +223,7 @@ const SlotTile = ({ slot, vertical, onEdit, onClear }) => {
   );
 };
 
-/* ---------------- Modal de edição do slot (upload duplo) ---------------- */
+/* ---------------- Modal de edição do slot de vídeo (YouTube ID + Upload Duplo) ---------------- */
 const SlotEditorModal = ({ context, onClose, onSave }) => {
   const { block, slotIndex, slot } = context;
   const isVertical = block.type === BLOCK_TYPES.VERTICAL_GRID;
@@ -214,15 +232,20 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
   const [form, setForm] = useState({
     title: existing?.title || '',
     description: existing?.description || '',
-    category: existing?.category || (isVertical ? 'Reels' : 'Filme'),
-    videoUrl: existing?.sourceType === 'link' ? existing?.videoUrl || '' : '',
+    category: existing?.category || (isVertical ? 'Shorts' : 'Filme'),
+    videoUrl:
+      existing?.sourceType !== 'upload'
+        ? existing?.videoId || existing?.videoUrl || ''
+        : '',
   });
-  const [sourceMode, setSourceMode] = useState(existing?.sourceType === 'upload' ? 'upload' : existing ? 'link' : 'upload');
+  const [sourceMode, setSourceMode] = useState(
+    existing?.sourceType === 'upload' ? 'upload' : 'link'
+  );
   const [videoFile, setVideoFile] = useState(null);
   const [thumbFile, setThumbFile] = useState(null);
   const [thumbPreview, setThumbPreview] = useState('');
-  const [progress, setProgress] = useState(null); // { video:{loaded,total}, thumb:{loaded,total} }
-  const [phase, setPhase] = useState('idle'); // idle | capturing | uploading | saving | done
+  const [progress, setProgress] = useState(null);
+  const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
   const busy = phase !== 'idle' && phase !== 'done';
 
@@ -236,7 +259,12 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
     return () => URL.revokeObjectURL(url);
   }, [thumbFile]);
 
-  const currentThumb = thumbPreview || (existing ? getSlotThumbnail(existing) : '');
+  const detectedYtId =
+    sourceMode === 'link' ? extractYouTubeId(form.videoUrl) : null;
+  const currentThumb =
+    thumbPreview ||
+    (detectedYtId ? getYouTubeThumbnailUrl(detectedYtId) : '') ||
+    (existing ? getSlotThumbnail(existing) : '');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -252,7 +280,7 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
       return;
     }
     if (sourceMode === 'link' && !form.videoUrl.trim()) {
-      setError('Cole o link do vídeo (YouTube, Vimeo ou URL direta .mp4).');
+      setError('Cole o link do YouTube (watch?v= ou /shorts/) ou o ID do vídeo.');
       return;
     }
     if (videoFile && !videoFile.type.startsWith('video/')) {
@@ -265,7 +293,6 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
     }
 
     try {
-      // Capa automática a partir do frame do vídeo quando nenhuma capa foi enviada.
       let finalThumbFile = thumbFile;
       const needsAutoThumb = !thumbFile && videoFile && (!existing?.thumbnailUrl || videoFile);
       if (needsAutoThumb) {
@@ -294,24 +321,32 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
 
       setPhase('saving');
       const base = existing || createSlot();
+      const extractedYtId =
+        sourceMode === 'link' ? extractYouTubeId(form.videoUrl.trim()) : null;
+      const savedVideoValue =
+        sourceMode === 'link'
+          ? extractedYtId || form.videoUrl.trim()
+          : videoResult?.url || existing?.videoUrl || '';
+
       const nextSlot = {
         ...base,
         title: form.title.trim(),
         description: form.description.trim(),
         category: form.category.trim(),
-        sourceType: sourceMode,
-        videoUrl:
-          sourceMode === 'link'
-            ? form.videoUrl.trim()
-            : videoResult?.url || existing?.videoUrl || '',
+        sourceType:
+          sourceMode === 'upload' ? 'upload' : extractedYtId ? 'youtube' : 'link',
+        videoId: extractedYtId || '',
+        videoUrl: savedVideoValue,
         fileName: videoFile ? videoFile.name : base.fileName || null,
-        thumbnailUrl: thumbResult?.url || (videoFile ? '' : existing?.thumbnailUrl || ''),
+        thumbnailUrl:
+          thumbResult?.url ||
+          (extractedYtId ? '' : videoFile ? '' : existing?.thumbnailUrl || ''),
         updatedAt: new Date().toISOString(),
       };
 
       await onSave(block.id, slotIndex, nextSlot);
       setPhase('done');
-      setTimeout(onClose, 500);
+      setTimeout(onClose, 450);
     } catch (err) {
       setPhase('idle');
       setError(describeStorageError(err));
@@ -341,9 +376,13 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
           <div>
             <div className="font-display text-sm font-black uppercase tracking-wide text-[#111115]">
               {existing ? 'Editar vídeo' : 'Novo vídeo'} —{' '}
-              {isVertical ? `Slot ${slotIndex + 1} de ${VERTICAL_GRID_SLOTS} (9:16)` : 'Linha Horizontal (16:9)'}
+              {isVertical
+                ? `Slot ${slotIndex + 1} de ${VERTICAL_GRID_SLOTS} (9:16)`
+                : 'Linha Horizontal (16:9)'}
             </div>
-            <div className="text-[11px] text-[#52525B]">Vídeo + Capa (thumbnail) para carregamento otimizado</div>
+            <div className="text-[11px] text-[#52525B]">
+              YouTube / Shorts (extrai VIDEO_ID e capa hqdefault.jpg) ou Upload Direto
+            </div>
           </div>
           <button
             type="button"
@@ -394,8 +433,8 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
             <label className="block text-xs font-bold text-[#111115]">Vídeo *</label>
             <div className="grid grid-cols-2 gap-2 p-1 rounded-full bg-[#F3F4F8] border border-[#E4E4EC]">
               {[
-                { id: 'upload', label: 'Upload direto', icon: Upload },
-                { id: 'link', label: 'Link externo', icon: Link2 },
+                { id: 'link', label: 'Link YouTube / Shorts', icon: Link2 },
+                { id: 'upload', label: 'Upload direto (.mp4)', icon: Upload },
               ].map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
@@ -429,20 +468,33 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
                 </p>
               </div>
             ) : (
-              <input
-                type="url"
-                value={form.videoUrl}
-                disabled={busy}
-                onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
-                placeholder="https://youtube.com/... ou https://.../video.mp4"
-                className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-3 text-sm rounded-xl"
-              />
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  value={form.videoUrl}
+                  disabled={busy}
+                  onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
+                  placeholder="https://www.youtube.com/watch?v=... ou https://www.youtube.com/shorts/..."
+                  className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#0055FF] focus:bg-white focus:outline-none px-4 py-3 text-sm rounded-xl"
+                />
+                {detectedYtId && (
+                  <div className="flex items-center justify-between rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2 text-xs text-emerald-800 font-semibold">
+                    <span>
+                      VIDEO_ID extraído e pronto para salvar:{' '}
+                      <strong className="font-mono">{detectedYtId}</strong>
+                    </span>
+                    <span className="text-[11px] text-emerald-700">hqdefault.jpg ativa</span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
           {/* CAPA (THUMBNAIL) */}
           <div className="space-y-3">
-            <label className="block text-xs font-bold text-[#111115]">Capa do Vídeo (Thumbnail)</label>
+            <label className="block text-xs font-bold text-[#111115]">
+              Capa do Vídeo (Thumbnail)
+            </label>
             <div className="grid grid-cols-[auto,1fr] gap-4 items-center">
               <div
                 className={`${
@@ -464,8 +516,11 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
                   className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#31A8FF] file:text-white file:font-bold cursor-pointer"
                 />
                 <p className="text-[11px] text-[#52525B] mt-2">
-                  Recomendado {isVertical ? '1080×1920' : '1920×1080'}. Se vazio, uma capa é gerada
-                  automaticamente a partir do vídeo enviado (ou do YouTube).
+                  Para links do YouTube / Shorts, a capa{' '}
+                  <code className="text-[#111115] font-semibold">
+                    img.youtube.com/vi/[VIDEO_ID]/hqdefault.jpg
+                  </code>{' '}
+                  é gerada automaticamente. Envie uma imagem apenas se quiser sobrepor.
                 </p>
               </div>
             </div>
@@ -481,7 +536,12 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
                 <ProgressBar label="Capa" accent="#31A8FF" {...progress.thumb} />
               )}
               {totalBytes > 0 && (
-                <ProgressBar label="Total" accent="#0055FF" loaded={totalLoaded} total={totalBytes} />
+                <ProgressBar
+                  label="Total"
+                  accent="#0055FF"
+                  loaded={totalLoaded}
+                  total={totalBytes}
+                />
               )}
             </div>
           )}
@@ -535,19 +595,318 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
   );
 };
 
+/* ---------------- Modal de upload/edição do bloco ImageMarquee (até 10 imagens) ---------------- */
+const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
+  const [images, setImages] = useState(() =>
+    Array.isArray(block.images) ? block.images.slice(0, MAX_MARQUEE_IMAGES) : []
+  );
+  const [speedSeconds, setSpeedSeconds] = useState(Number(block.speedSeconds) || 25);
+  const [pendingFiles, setPendingFiles] = useState([]);
+  const [pendingPreviews, setPendingPreviews] = useState([]);
+  const [progress, setProgress] = useState(null); // { loaded, total }
+  const [phase, setPhase] = useState('idle'); // idle | uploading | saving | done
+  const [error, setError] = useState('');
+  const busy = phase !== 'idle' && phase !== 'done';
+
+  useEffect(() => {
+    if (!pendingFiles.length) {
+      setPendingPreviews([]);
+      return undefined;
+    }
+    const urls = pendingFiles.map((f) => URL.createObjectURL(f));
+    setPendingPreviews(urls);
+    return () => urls.forEach((u) => URL.revokeObjectURL(u));
+  }, [pendingFiles]);
+
+  const remainingSlots = Math.max(0, MAX_MARQUEE_IMAGES - images.length);
+
+  const handleSelectFiles = (e) => {
+    setError('');
+    const selected = Array.from(e.target.files || []).filter((f) =>
+      f.type.startsWith('image/')
+    );
+    if (selected.length > remainingSlots) {
+      setError(
+        `O bloco ImageMarquee suporta no máximo ${MAX_MARQUEE_IMAGES} imagens. Restam ${remainingSlots} vaga(s).`
+      );
+      setPendingFiles(selected.slice(0, remainingSlots));
+      return;
+    }
+    setPendingFiles(selected);
+  };
+
+  const handleRemoveExisting = (imgId) => {
+    setImages((prev) => prev.filter((img) => img.id !== imgId));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (images.length === 0 && pendingFiles.length === 0) {
+      setError('Adicione pelo menos 1 imagem (máximo 10) para a Faixa Contínua de Artes.');
+      return;
+    }
+    if (images.length + pendingFiles.length > MAX_MARQUEE_IMAGES) {
+      setError(`Limite máximo de ${MAX_MARQUEE_IMAGES} imagens excedido.`);
+      return;
+    }
+
+    try {
+      let uploadedItems = [];
+      if (pendingFiles.length > 0) {
+        setPhase('uploading');
+        const totalBytes = pendingFiles.reduce((acc, f) => acc + (f.size || 1), 0);
+        const perFileLoaded = new Array(pendingFiles.length).fill(0);
+        setProgress({ loaded: 0, total: totalBytes });
+
+        uploadedItems = await Promise.all(
+          pendingFiles.map(async (file, idx) => {
+            const res = await uploadFileWithProgress(
+              file,
+              `marquee_${idx}_`,
+              (loaded) => {
+                perFileLoaded[idx] = loaded;
+                const sumLoaded = perFileLoaded.reduce((a, b) => a + b, 0);
+                setProgress({ loaded: sumLoaded, total: totalBytes });
+              }
+            );
+            return createMarqueeItem({
+              title: file.name.replace(/\.[^/.]+$/, ''),
+              url: res.url,
+              fileName: file.name,
+            });
+          })
+        );
+      }
+
+      setPhase('saving');
+      const nextImages = [...images, ...uploadedItems].slice(0, MAX_MARQUEE_IMAGES);
+      await onSaveBlock(block.id, {
+        ...block,
+        images: nextImages,
+        speedSeconds: Math.min(45, Math.max(15, Number(speedSeconds) || 25)),
+      });
+      setPhase('done');
+      setTimeout(onClose, 450);
+    } catch (err) {
+      setPhase('idle');
+      setError(describeStorageError(err));
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-[80] bg-[#111115]/55 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={() => !busy && onClose()}
+    >
+      <motion.form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 20, scale: 0.98 }}
+        className="w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-white rounded-3xl shadow-2xl border border-[#E4E4EC]"
+      >
+        <div className="sticky top-0 z-10 bg-[#FAFAFC] border-b border-[#E4E4EC] px-6 py-4 flex items-center justify-between">
+          <div>
+            <div className="font-display text-sm font-black uppercase tracking-wide text-[#111115]">
+              Faixa Contínua de Artes (ImageMarquee)
+            </div>
+            <div className="text-[11px] text-[#52525B]">
+              Upload direto via Firebase Storage de até {MAX_MARQUEE_IMAGES} imagens • Carrossel infinito CSS
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            className="p-2 rounded-full hover:bg-[#E4E4EC] disabled:opacity-40"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-5">
+          {/* IMAGENS ATUAIS */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-bold text-[#111115]">
+                Artes na Faixa ({images.length}/{MAX_MARQUEE_IMAGES})
+              </label>
+              <span className="text-[11px] text-[#52525B]">
+                {remainingSlots > 0
+                  ? `Você pode enviar mais ${remainingSlots} imagem(ns)`
+                  : 'Limite de 10 imagens atingido'}
+              </span>
+            </div>
+
+            {images.length > 0 ? (
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
+                {images.map((img, idx) => (
+                  <div
+                    key={img.id || idx}
+                    className="group relative aspect-[4/5] rounded-2xl overflow-hidden border border-[#E4E4EC] bg-[#F3F4F8]"
+                  >
+                    <img
+                      src={img.url}
+                      alt={img.title || `Arte ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handleRemoveExisting(img.id)}
+                      title="Remover arte"
+                      className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-[#111115]/80 text-white hover:bg-rose-600 transition-colors"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-[#E4E4EC] bg-[#FAFAFC] py-6 text-center text-xs text-[#52525B]">
+                Nenhuma arte cadastrada nesta faixa ainda. Selecione até 10 imagens abaixo.
+              </div>
+            )}
+          </div>
+
+          {/* UPLOAD DE NOVAS IMAGENS */}
+          {remainingSlots > 0 && (
+            <div className="border-2 border-dashed border-[#9999FF]/60 bg-[#9999FF]/10 rounded-2xl p-5 space-y-3">
+              <label className="block text-xs font-bold text-[#4848d6]">
+                Selecionar Novas Artes (até {remainingSlots} imagem(ns))
+              </label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/*"
+                multiple
+                disabled={busy}
+                onChange={handleSelectFiles}
+                className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
+              />
+              {pendingPreviews.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <div className="text-[11px] font-bold text-[#111115]">
+                    Prontas para upload ({pendingPreviews.length} selecionada(s)):
+                  </div>
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                    {pendingPreviews.map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`Nova arte ${idx + 1}`}
+                        className="aspect-[4/5] w-full object-cover rounded-xl border border-[#9999FF]"
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* VELOCIDADE DO TICKER */}
+          <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#E4E4EC] bg-[#FAFAFC] px-4 py-3">
+            <div>
+              <div className="text-xs font-bold text-[#111115]">
+                Velocidade do Loop Contínuo (segundos)
+              </div>
+              <div className="text-[11px] text-[#52525B]">
+                Tempo para completar 1 ciclo horizontal (`translateX(0)` → `translateX(-50%)`)
+              </div>
+            </div>
+            <input
+              type="number"
+              min={15}
+              max={45}
+              disabled={busy}
+              value={speedSeconds}
+              onChange={(e) => setSpeedSeconds(e.target.value)}
+              className="w-20 bg-white border border-[#E4E4EC] rounded-xl px-3 py-2 text-sm font-bold text-center"
+            />
+          </div>
+
+          {/* BARRA DE PROGRESSO VISUAL */}
+          {progress && phase !== 'idle' && (
+            <div className="rounded-2xl border border-[#E4E4EC] bg-[#FAFAFC] p-4">
+              <ProgressBar
+                label={`Enviando ${pendingFiles.length} imagem(ns)`}
+                accent="#9999FF"
+                loaded={progress.loaded}
+                total={progress.total}
+              />
+            </div>
+          )}
+
+          {error && (
+            <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-600 p-4 text-xs font-semibold">
+              <CircleAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="flex flex-col-reverse sm:flex-row gap-3 pt-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+              className="flex-1 py-3.5 rounded-full border border-[#E4E4EC] text-sm font-bold text-[#52525B] hover:border-[#111115] disabled:opacity-40"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex-[2] py-3.5 rounded-full bg-[#111115] hover:bg-[#0055FF] text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            >
+              {phase === 'done' ? (
+                <CircleCheck className="w-4 h-4" />
+              ) : busy ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              <span>
+                {phase === 'uploading'
+                  ? `Enviando imagens... ${
+                      progress?.total ? Math.round((progress.loaded / progress.total) * 100) : 0
+                    }%`
+                  : phase === 'saving'
+                  ? 'Salvando no Firestore...'
+                  : phase === 'done'
+                  ? 'Faixa Salva!'
+                  : 'Salvar Faixa ImageMarquee'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </motion.form>
+    </motion.div>
+  );
+};
+
 /* =====================================================================
  * PAGE BUILDER — lista vertical de Blocos com Drag & Drop global
  * ===================================================================== */
-export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) => {
+export const VideoBlockBuilder = ({
+  legacyVideos = [],
+  legacyDesigns = [],
+  appendLog = () => {},
+}) => {
   const [blocks, setBlocks] = useState([]);
   const [source, setSource] = useState('loading'); // loading | remote | imported
   const [saveState, setSaveState] = useState({ status: 'idle', message: '' });
   const [editorContext, setEditorContext] = useState(null);
+  const [marqueeEditorBlock, setMarqueeEditorBlock] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
   const blocksRef = useRef(blocks);
   blocksRef.current = blocks;
 
-  // Assina o documento de layout (Firestore) ou o fallback local.
+  // Assina o documento de layout (`videos/portfolio_blocks`) ou o fallback local.
   useEffect(() => {
     if (!isFirebaseConfigured) {
       const local = getLocalVideoBlocks();
@@ -577,8 +936,11 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
     return () => unsub();
   }, []);
 
-  // Sem layout salvo ainda: importa automaticamente os vídeos já publicados.
-  const importedBlocks = useMemo(() => deriveBlocksFromVideos(legacyVideos), [legacyVideos]);
+  // Sem layout salvo ainda: importa automaticamente os vídeos e a faixa de artes.
+  const importedBlocks = useMemo(
+    () => deriveBlocksFromVideos(legacyVideos, legacyDesigns),
+    [legacyVideos, legacyDesigns]
+  );
   useEffect(() => {
     if (source === 'imported') setBlocks(importedBlocks);
   }, [source, importedBlocks]);
@@ -591,7 +953,7 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
     try {
       await saveVideoBlocks(normalized);
       setSource('remote');
-      setSaveState({ status: 'saved', message: 'Layout publicado na vitrine.' });
+      setSaveState({ status: 'saved', message: 'Layout salvo em portfolio_blocks.' });
       if (logMessage) appendLog(logMessage);
     } catch (err) {
       setBlocks(previous);
@@ -604,18 +966,44 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
   const safePersist = (nextBlocks, logMessage) => persist(nextBlocks, logMessage).catch(() => {});
 
   const handleInsert = (index, type) => {
+    const newBlock = createBlock(type);
     const next = [...blocksRef.current];
-    next.splice(index, 0, createBlock(type));
-    safePersist(next, `Nova ${BLOCK_META[type].label} inserida na posição ${index + 1}.`);
+    next.splice(index, 0, newBlock);
+    safePersist(next, `Novo bloco ${BLOCK_META[type].label} inserido na posição ${index + 1}.`);
+    if (type === BLOCK_TYPES.IMAGE_MARQUEE) {
+      setMarqueeEditorBlock(newBlock);
+    }
+  };
+
+  // Insere um bloco ImageMarquee imediatamente ANTES do primeiro bloco VideoHorizontal
+  const handleQuickAddMarquee = () => {
+    const current = [...blocksRef.current];
+    const existingMarquee = current.find((b) => b.type === BLOCK_TYPES.IMAGE_MARQUEE);
+    if (existingMarquee) {
+      setMarqueeEditorBlock(existingMarquee);
+      return;
+    }
+    const newBlock = createBlock(BLOCK_TYPES.IMAGE_MARQUEE);
+    const firstHorizIdx = current.findIndex((b) => b.type === BLOCK_TYPES.HORIZONTAL);
+    const insertIdx = firstHorizIdx === -1 ? current.length : firstHorizIdx;
+    current.splice(insertIdx, 0, newBlock);
+    safePersist(current, 'Bloco ImageMarquee criado antes do Vídeo Horizontal.');
+    setMarqueeEditorBlock(newBlock);
   };
 
   const handleDeleteBlock = (blockId) => {
     const block = blocksRef.current.find((b) => b.id === blockId);
-    const filled = block ? block.slots.filter(isSlotFilled).length : 0;
-    if (filled > 0 && !window.confirm(`Remover esta linha e seus ${filled} vídeo(s) da vitrine?`)) return;
+    const count =
+      block?.type === BLOCK_TYPES.IMAGE_MARQUEE
+        ? (block.images || []).length
+        : block
+        ? block.slots.filter(isSlotFilled).length
+        : 0;
+    if (count > 0 && !window.confirm(`Remover este bloco e seus ${count} item(ns) da vitrine?`))
+      return;
     safePersist(
       blocksRef.current.filter((b) => b.id !== blockId),
-      'Linha removida do layout.'
+      'Bloco removido do layout.'
     );
   };
 
@@ -638,7 +1026,13 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
           ? { ...b, slots: b.slots.map((s, i) => (i === slotIndex ? slot : s)) }
           : b
       ),
-      `Vídeo "${slot.title}" salvo no layout.`
+      `Vídeo "${slot.title}" salvo em portfolio_blocks.`
+    );
+
+  const handleSaveMarqueeBlock = (blockId, updatedBlock) =>
+    persist(
+      blocksRef.current.map((b) => (b.id === blockId ? updatedBlock : b)),
+      `Faixa ImageMarquee atualizada (${updatedBlock.images?.length || 0} imagens).`
     );
 
   const handleDragEnd = (result) => {
@@ -648,25 +1042,40 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
     const next = [...blocksRef.current];
     const [moved] = next.splice(from.index, 1);
     next.splice(destination.index, 0, moved);
-    safePersist(next, `Linha movida para a posição ${destination.index + 1}.`);
+    safePersist(next, `Bloco movido para a posição ${destination.index + 1}.`);
   };
 
-  const totalVideos = blocks.reduce((acc, b) => acc + b.slots.filter(isSlotFilled).length, 0);
+  const totalVideos = blocks.reduce(
+    (acc, b) =>
+      acc + (b.type === BLOCK_TYPES.IMAGE_MARQUEE ? 0 : b.slots.filter(isSlotFilled).length),
+    0
+  );
 
   return (
     <div className="space-y-6">
       {/* CABEÇALHO DO BUILDER */}
       <div className="bg-white border border-[#E4E4EC] rounded-3xl shadow-studio px-6 py-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-lg font-black text-[#111115]">Page Builder — Vídeos</h2>
+          <h2 className="font-display text-lg font-black text-[#111115]">
+            Page Builder — Blocos da Vitrine
+          </h2>
           <p className="text-xs text-[#52525B] mt-0.5">
-            Arraste as linhas para reordenar. Passe o mouse entre duas linhas e clique em{' '}
-            <strong className="text-[#0055FF]">+</strong> para inserir uma nova.
+            Arraste os blocos para reordenar. Passe o mouse entre duas linhas e clique em{' '}
+            <strong className="text-[#0055FF]">+</strong> para inserir Vídeos ou Faixa Contínua de
+            Artes (`ImageMarquee`).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          <span className="px-3 py-1 rounded-full bg-[#F3F4F8] text-[#111115]">
-            {blocks.length} linha(s) • {totalVideos} vídeo(s)
+          <button
+            type="button"
+            onClick={handleQuickAddMarquee}
+            className="px-3.5 py-2 rounded-full bg-[#9999FF]/20 hover:bg-[#9999FF] text-[#4848d6] hover:text-[#111115] transition-colors flex items-center gap-1.5"
+          >
+            <Images className="w-3.5 h-3.5" />
+            <span>+ Faixa de Artes (ImageMarquee)</span>
+          </button>
+          <span className="px-3 py-1.5 rounded-full bg-[#F3F4F8] text-[#111115]">
+            {blocks.length} bloco(s) • {totalVideos} vídeo(s)
           </span>
           {saveState.status === 'saving' && (
             <span className="px-3 py-1 rounded-full bg-[#0055FF]/10 text-[#0055FF] flex items-center gap-1.5">
@@ -685,7 +1094,11 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
         <div className="flex items-start gap-2.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 text-rose-600 p-4 text-xs font-semibold">
           <CircleAlert className="w-4 h-4 shrink-0 mt-0.5" />
           <span className="flex-1">{saveState.message}</span>
-          <button type="button" onClick={() => setSaveState({ status: 'idle', message: '' })} className="underline">
+          <button
+            type="button"
+            onClick={() => setSaveState({ status: 'idle', message: '' })}
+            className="underline"
+          >
             Fechar
           </button>
         </div>
@@ -694,12 +1107,12 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
       {source === 'imported' && blocks.length > 0 && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-50 p-4 text-xs text-amber-900">
           <span>
-            Layout montado automaticamente a partir dos vídeos já publicados. Revise e confirme para
-            ativar o Page Builder na vitrine.
+            Layout montado automaticamente com a Faixa Contínua de Artes antes do Vídeo Horizontal.
+            Clique em Publicar layout para gravar em <code>portfolio_blocks</code>.
           </span>
           <button
             type="button"
-            onClick={() => safePersist(blocks, 'Layout importado e publicado.')}
+            onClick={() => safePersist(blocks, 'Layout publicado em portfolio_blocks.')}
             className="px-4 py-2 rounded-full bg-[#111115] hover:bg-[#0055FF] text-white font-bold flex items-center gap-1.5 shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" /> Publicar layout
@@ -718,10 +1131,13 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
               {(dropProvided) => (
                 <div ref={dropProvided.innerRef} {...dropProvided.droppableProps}>
                   {blocks.map((block, index) => {
-                    const meta = BLOCK_META[block.type];
+                    const meta = BLOCK_META[block.type] || BLOCK_META[BLOCK_TYPES.HORIZONTAL];
                     const Icon = meta.icon;
                     const isVertical = block.type === BLOCK_TYPES.VERTICAL_GRID;
-                    const filled = block.slots.filter(isSlotFilled).length;
+                    const isMarquee = block.type === BLOCK_TYPES.IMAGE_MARQUEE;
+                    const filled = isMarquee
+                      ? (block.images || []).length
+                      : block.slots.filter(isSlotFilled).length;
 
                     return (
                       <Draggable key={block.id} draggableId={block.id} index={index}>
@@ -742,14 +1158,17 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <span
                                     {...dragProvided.dragHandleProps}
-                                    title="Arrastar linha"
+                                    title="Arrastar bloco"
                                     className="p-1.5 rounded-lg text-[#52525B] hover:text-[#111115] hover:bg-[#F3F4F8] cursor-grab active:cursor-grabbing"
                                   >
                                     <GripVertical className="w-4 h-4" />
                                   </span>
                                   <span
                                     className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
-                                    style={{ backgroundColor: `${meta.accent}22`, color: meta.accent }}
+                                    style={{
+                                      backgroundColor: `${meta.accent}22`,
+                                      color: meta.accent,
+                                    }}
                                   >
                                     <Icon className="w-4 h-4" />
                                   </span>
@@ -758,7 +1177,11 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
                                       {index + 1}. {meta.label}
                                     </div>
                                     <div className="text-[11px] text-[#52525B] truncate">
-                                      {isVertical
+                                      {isMarquee
+                                        ? `${filled}/${MAX_MARQUEE_IMAGES} imagens • Loop contínuo (${
+                                            block.speedSeconds || 25
+                                          }s)`
+                                        : isVertical
                                         ? `${filled}/${VERTICAL_GRID_SLOTS} slots preenchidos`
                                         : filled
                                         ? '16:9 • largura total'
@@ -766,31 +1189,89 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
                                     </div>
                                   </div>
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteBlock(block.id)}
-                                  title="Remover linha"
-                                  className="rounded-xl border border-[#E4E4EC] hover:border-rose-500 text-[#52525B] hover:text-rose-600 p-2 transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                <div className="flex items-center gap-1.5">
+                                  {isMarquee && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setMarqueeEditorBlock(block)}
+                                      className="px-3 py-1.5 rounded-xl border border-[#9999FF] bg-[#9999FF]/15 hover:bg-[#9999FF] text-[#4848d6] hover:text-[#111115] text-xs font-bold flex items-center gap-1.5 transition-colors"
+                                    >
+                                      <Upload className="w-3.5 h-3.5" />
+                                      <span>Gerenciar Imagens ({filled}/10)</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteBlock(block.id)}
+                                    title="Remover linha"
+                                    className="rounded-xl border border-[#E4E4EC] hover:border-rose-500 text-[#52525B] hover:text-rose-600 p-2 transition-colors"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
                               </div>
 
-                              <div
-                                className={`p-4 ${
-                                  isVertical ? 'grid grid-cols-3 gap-3 sm:gap-4' : 'max-w-xl mx-auto'
-                                }`}
-                              >
-                                {block.slots.map((slot, slotIndex) => (
-                                  <SlotTile
-                                    key={slot?.id || `${block.id}-empty-${slotIndex}`}
-                                    slot={slot}
-                                    vertical={isVertical}
-                                    onEdit={() => setEditorContext({ block, slotIndex, slot })}
-                                    onClear={() => handleClearSlot(block.id, slotIndex)}
-                                  />
-                                ))}
-                              </div>
+                              {isMarquee ? (
+                                <div className="p-4">
+                                  {Array.isArray(block.images) && block.images.length > 0 ? (
+                                    <div className="flex items-center gap-3 overflow-x-auto pb-2">
+                                      {block.images.map((img, i) => (
+                                        <div
+                                          key={img.id || i}
+                                          onClick={() => setMarqueeEditorBlock(block)}
+                                          className="shrink-0 w-28 aspect-[4/5] rounded-2xl overflow-hidden border border-[#E4E4EC] bg-[#F3F4F8] cursor-pointer hover:border-[#9999FF] transition-colors"
+                                        >
+                                          <img
+                                            src={img.url}
+                                            alt={img.title || `Arte ${i + 1}`}
+                                            className="w-full h-full object-cover"
+                                          />
+                                        </div>
+                                      ))}
+                                      {block.images.length < MAX_MARQUEE_IMAGES && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setMarqueeEditorBlock(block)}
+                                          className="shrink-0 w-28 aspect-[4/5] rounded-2xl border-2 border-dashed border-[#9999FF]/60 hover:border-[#0055FF] bg-[#9999FF]/5 text-[#4848d6] flex flex-col items-center justify-center gap-1.5 text-xs font-bold"
+                                        >
+                                          <Plus className="w-4 h-4" />
+                                          <span>+ Imagens</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setMarqueeEditorBlock(block)}
+                                      className="w-full py-8 rounded-2xl border-2 border-dashed border-[#9999FF]/60 hover:border-[#0055FF] bg-[#9999FF]/5 text-[#4848d6] flex flex-col items-center justify-center gap-2 text-xs font-bold transition-colors"
+                                    >
+                                      <Upload className="w-5 h-5" />
+                                      <span>
+                                        Enviar até {MAX_MARQUEE_IMAGES} imagens para a Faixa Contínua
+                                        (ImageMarquee)
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <div
+                                  className={`p-4 ${
+                                    isVertical
+                                      ? 'grid grid-cols-3 gap-3 sm:gap-4'
+                                      : 'max-w-xl mx-auto'
+                                  }`}
+                                >
+                                  {block.slots.map((slot, slotIndex) => (
+                                    <SlotTile
+                                      key={slot?.id || `${block.id}-empty-${slotIndex}`}
+                                      slot={slot}
+                                      vertical={isVertical}
+                                      onEdit={() => setEditorContext({ block, slotIndex, slot })}
+                                      onClear={() => handleClearSlot(block.id, slotIndex)}
+                                    />
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           </div>
                         )}
@@ -823,6 +1304,14 @@ export const VideoBlockBuilder = ({ legacyVideos = [], appendLog = () => {} }) =
             context={editorContext}
             onClose={() => setEditorContext(null)}
             onSave={handleSaveSlot}
+          />
+        )}
+        {marqueeEditorBlock && (
+          <MarqueeEditorModal
+            key={marqueeEditorBlock.id}
+            block={marqueeEditorBlock}
+            onClose={() => setMarqueeEditorBlock(null)}
+            onSaveBlock={handleSaveMarqueeBlock}
           />
         )}
       </AnimatePresence>

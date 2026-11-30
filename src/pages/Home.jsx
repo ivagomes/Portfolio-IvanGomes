@@ -180,7 +180,10 @@ const FanCardItem = ({
 export const Home = () => {
   const [data, setData] = useState(() => ({
     ...INITIAL_PORTFOLIO_DATA,
-    videoBlocks: deriveBlocksFromVideos(INITIAL_PORTFOLIO_DATA.videos),
+    videoBlocks: deriveBlocksFromVideos(
+      INITIAL_PORTFOLIO_DATA.videos,
+      INITIAL_PORTFOLIO_DATA.designs
+    ),
   }));
   const [activeVfxIndex, setActiveVfxIndex] = useState(0);
   const [selectedDesign, setSelectedDesign] = useState(null);
@@ -199,20 +202,23 @@ export const Home = () => {
     const syncData = (remoteData = {}) => {
       const local = getLocalCollections();
       const rawVideos = [...(remoteData.videos || []), ...(local.videos || [])];
-      // Documento do Page Builder vive na coleção `videos`; separa do conteúdo legado.
+      // Documento do Page Builder (`portfolio_blocks`) vive na coleção `videos`; separa do conteúdo legado.
       const pageBlocksDoc = rawVideos.find((v) => isPageBlocksDoc(v));
       const videos = rawVideos.filter((v) => !isPageBlocksDoc(v));
+      const vfx_projects = [...(remoteData.vfx_projects || []), ...(local.vfx_projects || [])];
+      const audio_tracks = [...(remoteData.audio_tracks || []), ...(local.audio_tracks || [])];
+      const designs = [...(remoteData.designs || []), ...(local.designs || [])];
+      const sortedDesigns =
+        designs.length > 0 ? sortByOrder(designs) : INITIAL_PORTFOLIO_DATA.designs;
       const localBlocks = getLocalVideoBlocks();
       const videoBlocks = pageBlocksDoc
         ? normalizeBlocks(pageBlocksDoc.blocks)
         : localBlocks
         ? localBlocks
         : deriveBlocksFromVideos(
-            videos.length > 0 ? sortByOrder(videos) : INITIAL_PORTFOLIO_DATA.videos
+            videos.length > 0 ? sortByOrder(videos) : INITIAL_PORTFOLIO_DATA.videos,
+            sortedDesigns
           );
-      const vfx_projects = [...(remoteData.vfx_projects || []), ...(local.vfx_projects || [])];
-      const audio_tracks = [...(remoteData.audio_tracks || []), ...(local.audio_tracks || [])];
-      const designs = [...(remoteData.designs || []), ...(local.designs || [])];
       const interactive_3d = [
         ...(remoteData.interactive_3d || []),
         ...(local.interactive_3d || []),
@@ -470,8 +476,8 @@ export const Home = () => {
           </p>
         </div>
 
-        {/* BLOCK ENGINE: linhas Horizontais (16:9) e Verticais (3 × 9:16) com Facade */}
-        <VideoBlocksShowcase blocks={data.videoBlocks} />
+        {/* BLOCK ENGINE: linhas Verticais (3 × 9:16), Faixa Contínua de Artes (ImageMarquee) e Horizontais (16:9) com Facade */}
+        <VideoBlocksShowcase blocks={data.videoBlocks} fallbackDesigns={data.designs} />
       </section>
 
       {/* SEÇÃO VFX — Antes e Depois Limpo com Agulha Azul #31A8FF */}

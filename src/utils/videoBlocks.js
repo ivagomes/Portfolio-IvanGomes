@@ -1,62 +1,131 @@
 /**
- * BLOCK ENGINE — Page Builder modular dos Vídeos
- * -------------------------------------------------
- * O layout de vídeos da vitrine é um array centralizado de Blocos (linhas).
+ * BLOCK ENGINE — Page Builder modular (Vídeos & Faixa Contínua de Artes)
+ * -----------------------------------------------------------------------
+ * O layout da vitrine é um array centralizado de Blocos (linhas):
  *  - VideoHorizontal   → 1 slot  (16:9, largura total)
  *  - VideoVerticalGrid → EXATAMENTE 3 slots (9:16, deck de cartas)
+ *  - ImageMarquee      → Até 10 imagens em carrossel infinito (ticker CSS)
  *
- * Persistência: documento único `videos/__page_blocks__` no Firestore
- * (mesma coleção já liberada para leitura pública / escrita do admin).
+ * Persistência: documento `videos/portfolio_blocks` no Firestore.
  */
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { db, isFirebaseConfigured, storage } from '../config/firebase';
-import { isVerticalVideoItem, parseVideoEmbed } from './nleStore';
+import {
+  buildYouTubeEmbedUrl,
+  extractYouTubeId,
+  getYouTubeThumbnailUrl,
+  isVerticalVideoItem,
+  parseVideoEmbed,
+} from './nleStore';
 
-export const PAGE_BLOCKS_DOC_ID = '__page_blocks__';
+export const PAGE_BLOCKS_DOC_ID = 'portfolio_blocks';
 export const BLOCK_TYPES = {
   HORIZONTAL: 'VideoHorizontal',
   VERTICAL_GRID: 'VideoVerticalGrid',
+  IMAGE_MARQUEE: 'ImageMarquee',
 };
 export const VERTICAL_GRID_SLOTS = 3;
+export const MAX_MARQUEE_IMAGES = 10;
 
-const LOCAL_BLOCKS_KEY = 'nle_page_blocks_videos_v1';
+const LOCAL_BLOCKS_KEY = 'nle_portfolio_blocks_v1';
 
 const uid = (prefix) =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
-export const slotCountForType = (type) =>
-  type === BLOCK_TYPES.VERTICAL_GRID ? VERTICAL_GRID_SLOTS : 1;
+export const slotCountForType = (type) => {
+  if (type === BLOCK_TYPES.VERTICAL_GRID) return VERTICAL_GRID_SLOTS;
+  if (type === BLOCK_TYPES.IMAGE_MARQUEE) return 0;
+  return 1;
+};
 
-export const createSlot = (data = {}) => ({
-  id: uid('slot'),
+export const createSlot = (data = {}) => {
+  const rawVideo = data.videoId || data.videoUrl || '';
+  const ytId = extractYouTubeId(rawVideo);
+  return {
+    id: uid('slot'),
+    title: '',
+    description: '',
+    category: '',
+    videoId: ytId || data.videoId || '',
+    videoUrl: ytId || data.videoUrl || '',
+    thumbnailUrl: '',
+    sourceType: ytId ? 'youtube' : 'link',
+    ...data,
+    ...(ytId ? { videoId: ytId, videoUrl: ytId } : {}),
+  };
+};
+
+export const createMarqueeItem = (data = {}) => ({
+  id: uid('art'),
   title: '',
-  description: '',
-  category: '',
-  videoUrl: '',
-  thumbnailUrl: '',
-  sourceType: 'link',
+  url: '',
+  fileName: null,
   ...data,
 });
 
-export const createBlock = (type) => ({
-  id: uid('block'),
-  type,
-  slots: Array.from({ length: slotCountForType(type) }, () => null),
-});
+export const createBlock = (type, extra = {}) => {
+  if (type === BLOCK_TYPES.IMAGE_MARQUEE) {
+    return {
+      id: uid('block'),
+      type: BLOCK_TYPES.IMAGE_MARQUEE,
+      title: extra.title || 'Faixa Contínua de Artes',
+      speedSeconds: Number(extra.speedSeconds) || 25,
+      images: Array.isArray(extra.images)
+        ? extra.images.slice(0, MAX_MARQUEE_IMAGES).map((img) => createMarqueeItem(img))
+        : [],
+      slots: [],
+    };
+  }
+  return {
+    id: uid('block'),
+    type,
+    slots: Array.from({ length: slotCountForType(type) }, () => null),
+  };
+};
 
-/** Garante a matemática estrita: Horizontal = 1 slot, VerticalGrid = 3 slots. */
+/** Garante a matemática estrita: Horizontal = 1 slot, VerticalGrid = 3 slots, ImageMarquee = até 10 imagens. */
 export const normalizeBlocks = (blocks) =>
   (Array.isArray(blocks) ? blocks : [])
     .filter(
       (b) =>
-        b && (b.type === BLOCK_TYPES.HORIZONTAL || b.type === BLOCK_TYPES.VERTICAL_GRID)
+        b &&
+        (b.type === BLOCK_TYPES.HORIZONTAL ||
+          b.type === BLOCK_TYPES.VERTICAL_GRID ||
+          b.type === BLOCK_TYPES.IMAGE_MARQUEE)
     )
     .map((b) => {
+      if (b.type === BLOCK_TYPES.IMAGE_MARQUEE) {
+        const rawImages = Array.isArray(b.images) ? b.images : [];
+        const images = rawImages
+          .filter((img) => img && typeof img === 'object' && img.url)
+          .slice(0, MAX_MARQUEE_IMAGES)
+          .map((img) => ({
+            id: img.id || uid('art'),
+            title: img.title || '',
+            url: img.url,
+            fileName: img.fileName || null,
+          }));
+        return {
+          id: b.id || uid('block'),
+          type: BLOCK_TYPES.IMAGE_MARQUEE,
+          title: b.title || 'Faixa Contínua de Artes',
+          speedSeconds: Math.min(60, Math.max(10, Number(b.speedSeconds) || 25)),
+          images,
+          slots: [],
+        };
+      }
+
       const size = slotCountForType(b.type);
       const slots = Array.from({ length: size }, (_, i) => {
         const s = Array.isArray(b.slots) ? b.slots[i] : null;
-        return s && typeof s === 'object' ? { ...s, id: s.id || uid('slot') } : null;
+        if (!s || typeof s !== 'object') return null;
+        const ytId = extractYouTubeId(s.videoId || s.videoUrl || '');
+        return {
+          ...s,
+          id: s.id || uid('slot'),
+          ...(ytId ? { videoId: ytId, videoUrl: ytId } : {}),
+        };
       });
       return { id: b.id || uid('block'), type: b.type, slots };
     });
@@ -64,21 +133,51 @@ export const normalizeBlocks = (blocks) =>
 export const isPageBlocksDoc = (item) =>
   !!item && (item.id === PAGE_BLOCKS_DOC_ID || item.isPageBlocksConfig === true);
 
-const slotFromLegacyVideo = (v) =>
-  createSlot({
+const slotFromLegacyVideo = (v) => {
+  const ytId = extractYouTubeId(v.videoId || v.videoUrl || '');
+  return createSlot({
     id: `slot-${v.id}`,
     title: v.title || '',
     description: v.description || '',
     category: v.category || '',
-    videoUrl: v.videoUrl || '',
+    videoId: ytId || '',
+    videoUrl: ytId || v.videoUrl || '',
     thumbnailUrl: v.thumbnailUrl || '',
-    sourceType: v.sourceType || 'link',
+    sourceType: ytId ? 'youtube' : v.sourceType || 'link',
     fileName: v.fileName || null,
   });
+};
 
-/** Migração: converte a coleção antiga de vídeos em blocos (verticais em grupos de 3). */
-export const deriveBlocksFromVideos = (videos = []) => {
-  const list = (videos || []).filter((v) => v && !isPageBlocksDoc(v) && v.videoUrl);
+/** Extrai até 10 imagens das artes cadastradas para popular o ImageMarquee inicial. */
+export const extractMarqueeImagesFromDesigns = (designs = []) => {
+  const collected = [];
+  (designs || []).forEach((d) => {
+    if (!d) return;
+    const list = Array.isArray(d.images) && d.images.length > 0 ? d.images : [d.imageUrl];
+    list.forEach((url, idx) => {
+      if (url && collected.length < MAX_MARQUEE_IMAGES) {
+        collected.push({
+          id: `art-${d.id || idx}-${collected.length}`,
+          title: d.title || 'Arte',
+          url,
+          fileName: null,
+        });
+      }
+    });
+  });
+  return collected;
+};
+
+/**
+ * Migração: converte a coleção de vídeos e artes em blocos:
+ * 1) VideoVerticalGrid (grupos de 3)
+ * 2) ImageMarquee (posicionada ANTES do bloco de Vídeo Horizontal)
+ * 3) VideoHorizontal
+ */
+export const deriveBlocksFromVideos = (videos = [], designs = []) => {
+  const list = (videos || []).filter(
+    (v) => v && !isPageBlocksDoc(v) && (v.videoUrl || v.videoId)
+  );
   const verticals = list.filter((v) => isVerticalVideoItem(v));
   const horizontals = list.filter((v) => !isVerticalVideoItem(v));
   const blocks = [];
@@ -94,6 +193,18 @@ export const deriveBlocksFromVideos = (videos = []) => {
     });
   }
 
+  const marqueeImages = extractMarqueeImagesFromDesigns(designs);
+  if (marqueeImages.length > 0) {
+    blocks.push({
+      id: 'block-legacy-marquee',
+      type: BLOCK_TYPES.IMAGE_MARQUEE,
+      title: 'Faixa Contínua de Artes',
+      speedSeconds: 25,
+      images: marqueeImages,
+      slots: [],
+    });
+  }
+
   horizontals.forEach((v) => {
     blocks.push({
       id: `block-legacy-h-${v.id}`,
@@ -105,25 +216,28 @@ export const deriveBlocksFromVideos = (videos = []) => {
   return blocks;
 };
 
-const getYouTubeId = (url = '') => {
-  const m = String(url).match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
-  );
-  return m ? m[1] : null;
-};
-
-/** Capa do Facade: thumbnail enviada > capa automática do YouTube > vazio (placeholder). */
+/**
+ * Capa Segura do Facade:
+ * Prioriza `https://img.youtube.com/vi/[VIDEO_ID]/hqdefault.jpg` para YouTube/Shorts
+ * ou a thumbnail enviada no upload direto.
+ */
 export const getSlotThumbnail = (slot) => {
   if (!slot) return '';
   if (slot.thumbnailUrl) return slot.thumbnailUrl;
-  const ytId = getYouTubeId(slot.videoUrl);
-  if (ytId) return `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+  const ytId = extractYouTubeId(slot.videoId || slot.videoUrl || '');
+  if (ytId) return getYouTubeThumbnailUrl(ytId);
   return '';
 };
 
-export const isSlotFilled = (slot) => !!slot && !!(slot.videoUrl || slot.thumbnailUrl);
+export const isSlotFilled = (slot) =>
+  !!slot && !!(slot.videoId || slot.videoUrl || slot.thumbnailUrl);
 
-export const getEmbedForSlot = (slot) => parseVideoEmbed(slot?.videoUrl || '');
+export const getEmbedForSlot = (slot) => {
+  const raw = slot?.videoId || slot?.videoUrl || '';
+  return parseVideoEmbed(raw);
+};
+
+export { buildYouTubeEmbedUrl, extractYouTubeId, getYouTubeThumbnailUrl };
 
 /* ---------------- Persistência ---------------- */
 
@@ -152,7 +266,7 @@ export const saveVideoBlocks = async (blocks) => {
 
   await setDoc(doc(db, 'videos', PAGE_BLOCKS_DOC_ID), {
     isPageBlocksConfig: true,
-    title: 'Page Builder — Layout de Vídeos',
+    title: 'Page Builder — Layout de Blocos',
     blocks: clean,
     order: -1,
     updatedAt: serverTimestamp(),
@@ -201,7 +315,8 @@ export const uploadFileWithProgress = (file, prefix, onProgress) =>
     }
 
     const safeName = (file.name || 'arquivo').replace(/[^a-zA-Z0-9._-]/g, '_');
-    const path = `videos/${prefix}${Date.now()}_${safeName}`;
+    const folder = prefix.startsWith('marquee_') ? 'designs' : 'videos';
+    const path = `${folder}/${prefix}${Date.now()}_${safeName}`;
     const task = uploadBytesResumable(ref(storage, path), file, {
       contentType: file.type || undefined,
     });
