@@ -83,7 +83,13 @@ const DesignIsometricFan = ({ cards, onSelectDesign }) => {
     >
       <div
         style={{ transformStyle: 'preserve-3d' }}
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8"
+        className={
+          cards.length === 1
+            ? 'flex justify-center items-center'
+            : cards.length === 2
+            ? 'grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-8 justify-items-center'
+            : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8'
+        }
       >
         {cards.map((design, idx) => {
           const total = Math.min(cards.length, 3);
@@ -138,11 +144,11 @@ const FanCardItem = ({
       whileHover={{ y: -10, scale: 1.02 }}
       transition={{ duration: 0.35 }}
       onClick={() => onSelectDesign(design)}
-      className="bg-white border border-[#E4E4EC] hover:border-[#31A8FF] rounded-3xl shadow-studio hover:shadow-studio-hover overflow-hidden cursor-pointer flex flex-col justify-between group"
+      className="w-full max-w-md bg-white border border-[#E4E4EC] hover:border-[#31A8FF] rounded-3xl shadow-studio hover:shadow-studio-hover overflow-hidden cursor-pointer flex flex-col justify-between group"
     >
       <div className="relative aspect-[4/5] bg-[#F3F4F8] overflow-hidden">
         <img
-          src={design.imageUrl}
+          src={String(design.imageUrl || '').trim()}
           alt={design.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
         />
@@ -419,9 +425,15 @@ export const Home = () => {
             />
           )}
 
-          {/* Destaques Individuais */}
+          {/* Destaques Individuais (centralizados quando há apenas 1 item) */}
           {singleHighlightDesigns.length > 0 && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-4">
+            <div
+              className={
+                singleHighlightDesigns.length === 1
+                  ? 'flex justify-center items-center pt-4'
+                  : 'grid grid-cols-1 lg:grid-cols-2 gap-8 pt-4'
+              }
+            >
               {singleHighlightDesigns.map((design, idx) => (
                 <motion.div
                   key={design.id || idx}
@@ -429,11 +441,13 @@ export const Home = () => {
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true }}
                   onClick={() => openDesignModal(design)}
-                  className="bg-white border border-[#E4E4EC] hover:border-[#31A8FF] rounded-3xl shadow-studio overflow-hidden cursor-pointer grid grid-cols-1 sm:grid-cols-12 group transition-all"
+                  className={`bg-white border border-[#E4E4EC] hover:border-[#31A8FF] rounded-3xl shadow-studio overflow-hidden cursor-pointer grid grid-cols-1 sm:grid-cols-12 group transition-all ${
+                    singleHighlightDesigns.length === 1 ? 'w-full max-w-3xl mx-auto' : ''
+                  }`}
                 >
                   <div className="sm:col-span-6 aspect-[4/5] bg-[#F3F4F8] overflow-hidden">
                     <img
-                      src={design.imageUrl}
+                      src={String(design.imageUrl || '').trim()}
                       alt={design.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />

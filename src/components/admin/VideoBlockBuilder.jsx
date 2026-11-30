@@ -49,8 +49,8 @@ const BLOCK_META = {
     accent: '#31A8FF',
   },
   [BLOCK_TYPES.IMAGE_MARQUEE]: {
-    label: 'Faixa Contínua de Artes (ImageMarquee)',
-    hint: `Carrossel infinito horizontal (até ${MAX_MARQUEE_IMAGES} imagens)`,
+    label: 'Slide de Imagens (ImageMarquee)',
+    hint: `3 linhas infinitas de artes (até ${MAX_MARQUEE_IMAGES} imagens)`,
     icon: Images,
     accent: '#9999FF',
   },
@@ -567,9 +567,9 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
                     placeholder="https://i.postimg.cc/.../capa.jpg"
                     className="w-full bg-[#FAFAFC] border border-[#E4E4EC] focus:border-[#31A8FF] focus:bg-white focus:outline-none px-4 py-3 text-sm rounded-xl"
                   />
-                  <p className="text-[11px] text-[#52525B]">
-                    Cole a URL direta da imagem (Postimages, Imgur, etc.). O upload no Storage será
-                    ignorado.
+                  <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-300/60 rounded-lg px-3 py-1.5">
+                    Atenção: Copie o 'Link Direto' da imagem (a URL deve terminar obrigatoriamente
+                    em .jpg, .png ou .webp)
                   </p>
                 </div>
               )}
@@ -645,18 +645,34 @@ const SlotEditorModal = ({ context, onClose, onSave }) => {
   );
 };
 
-/* ---------------- Modal de upload/edição do bloco ImageMarquee (até 10 imagens — Upload ou Link Externo) ---------------- */
+/* ---------------- Modal de edição do bloco Slide de Imagens (ImageMarquee — Array Dinâmico + Upload) ---------------- */
 const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
-  const [images, setImages] = useState(() =>
-    Array.isArray(block.images) ? block.images.slice(0, MAX_MARQUEE_IMAGES) : []
+  const initialUrls = (() => {
+    if (Array.isArray(block.items) && block.items.length > 0) {
+      return block.items
+        .map((it) => (typeof it === 'string' ? it.trim() : String(it?.url || '').trim()))
+        .filter(Boolean);
+    }
+    if (Array.isArray(block.images) && block.images.length > 0) {
+      return block.images
+        .map((img) => String(img?.url || '').trim())
+        .filter(Boolean);
+    }
+    return [''];
+  })();
+
+  const [urlRows, setUrlRows] = useState(() =>
+    initialUrls.slice(0, MAX_MARQUEE_IMAGES).map((url, idx) => ({
+      id: `row-${Date.now()}-${idx}`,
+      url,
+    }))
   );
-  const [speedSeconds, setSpeedSeconds] = useState(Number(block.speedSeconds) || 25);
-  const [inputMode, setInputMode] = useState('upload'); // upload | link
-  const [externalUrlInput, setExternalUrlInput] = useState('');
+  const [speedSeconds, setSpeedSeconds] = useState(Number(block.speedSeconds) || 38);
+  const [inputMode, setInputMode] = useState('link'); // link (padrão) | upload
   const [pendingFiles, setPendingFiles] = useState([]);
   const [pendingPreviews, setPendingPreviews] = useState([]);
-  const [progress, setProgress] = useState(null); // { loaded, total }
-  const [phase, setPhase] = useState('idle'); // idle | uploading | saving | done
+  const [progress, setProgress] = useState(null);
+  const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
   const busy = phase !== 'idle' && phase !== 'done';
 
@@ -670,32 +686,20 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
     return () => urls.forEach((u) => URL.revokeObjectURL(u));
   }, [pendingFiles]);
 
-  const remainingSlots = Math.max(0, MAX_MARQUEE_IMAGES - images.length);
+  const filledUrlsCount = urlRows.filter((r) => r.url.trim()).length;
+  const remainingSlots = Math.max(0, MAX_MARQUEE_IMAGES - filledUrlsCount);
 
-  const handleAddExternalUrl = () => {
-    setError('');
-    const urls = externalUrlInput
-      .split(/[\n,]+/)
-      .map((u) => u.trim())
-      .filter(Boolean);
-    if (urls.length === 0) {
-      setError('Cole pelo menos uma URL direta de imagem.');
-      return;
-    }
-    if (urls.length > remainingSlots) {
-      setError(
-        `Limite de ${MAX_MARQUEE_IMAGES} imagens. Adicionando apenas as ${remainingSlots} primeira(s).`
-      );
-    }
-    const toAdd = urls.slice(0, remainingSlots).map((url, idx) =>
-      createMarqueeItem({
-        title: `Arte ${images.length + idx + 1}`,
-        url,
-        fileName: null,
-      })
-    );
-    setImages((prev) => [...prev, ...toAdd].slice(0, MAX_MARQUEE_IMAGES));
-    setExternalUrlInput('');
+  const handleAddRow = () => {
+    if (urlRows.length >= MAX_MARQUEE_IMAGES) return;
+    setUrlRows((prev) => [...prev, { id: `row-${Date.now()}-${Math.random()}`, url: '' }]);
+  };
+
+  const handleUpdateRow = (id, value) => {
+    setUrlRows((prev) => prev.map((r) => (r.id === id ? { ...r, url: value } : r)));
+  };
+
+  const handleRemoveRow = (id) => {
+    setUrlRows((prev) => prev.filter((r) => r.id !== id));
   };
 
   const handleSelectFiles = (e) => {
@@ -705,7 +709,7 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
     );
     if (selected.length > remainingSlots) {
       setError(
-        `O bloco ImageMarquee suporta no máximo ${MAX_MARQUEE_IMAGES} imagens. Restam ${remainingSlots} vaga(s).`
+        `O bloco Slide de Imagens suporta no máximo ${MAX_MARQUEE_IMAGES} imagens. Restam ${remainingSlots} vaga(s).`
       );
       setPendingFiles(selected.slice(0, remainingSlots));
       return;
@@ -713,52 +717,34 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
     setPendingFiles(selected);
   };
 
-  const handleRemoveExisting = (imgId) => {
-    setImages((prev) => prev.filter((img) => img.id !== imgId));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    // Se houver URL digitada no campo de Link Externo e o usuário clicar direto em Salvar, inclui sem precisar clicar no botão "+"
-    const inlineUrls =
-      inputMode === 'link' && externalUrlInput.trim()
-        ? externalUrlInput
-            .split(/[\n,]+/)
-            .map((u) => u.trim())
-            .filter(Boolean)
-            .slice(0, remainingSlots)
-            .map((url, idx) =>
-              createMarqueeItem({
-                title: `Arte ${images.length + idx + 1}`,
-                url,
-                fileName: null,
-              })
-            )
-        : [];
-
-    const combinedBaseImages = [...images, ...inlineUrls].slice(0, MAX_MARQUEE_IMAGES);
+    const cleanUrls = urlRows
+      .map((r) => r.url.trim())
+      .filter(Boolean)
+      .slice(0, MAX_MARQUEE_IMAGES);
     const filesToUpload = inputMode === 'upload' ? pendingFiles : [];
 
-    if (combinedBaseImages.length === 0 && filesToUpload.length === 0) {
-      setError('Adicione pelo menos 1 imagem (máximo 10) para a Faixa Contínua de Artes.');
+    if (cleanUrls.length === 0 && filesToUpload.length === 0) {
+      setError('Adicione pelo menos 1 Link Externo (URL) ou envie uma imagem.');
       return;
     }
-    if (combinedBaseImages.length + filesToUpload.length > MAX_MARQUEE_IMAGES) {
+    if (cleanUrls.length + filesToUpload.length > MAX_MARQUEE_IMAGES) {
       setError(`Limite máximo de ${MAX_MARQUEE_IMAGES} imagens excedido.`);
       return;
     }
 
     try {
-      let uploadedItems = [];
+      let uploadedUrls = [];
       if (filesToUpload.length > 0) {
         setPhase('uploading');
         const totalBytes = filesToUpload.reduce((acc, f) => acc + (f.size || 1), 0);
         const perFileLoaded = new Array(filesToUpload.length).fill(0);
         setProgress({ loaded: 0, total: totalBytes });
 
-        uploadedItems = await Promise.all(
+        uploadedUrls = await Promise.all(
           filesToUpload.map(async (file, idx) => {
             const res = await uploadFileWithProgress(
               file,
@@ -769,21 +755,26 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
                 setProgress({ loaded: sumLoaded, total: totalBytes });
               }
             );
-            return createMarqueeItem({
-              title: file.name.replace(/\.[^/.]+$/, ''),
-              url: res.url,
-              fileName: file.name,
-            });
+            return res.url;
           })
         );
       }
 
       setPhase('saving');
-      const nextImages = [...combinedBaseImages, ...uploadedItems].slice(0, MAX_MARQUEE_IMAGES);
+      const finalItems = [...cleanUrls, ...uploadedUrls].slice(0, MAX_MARQUEE_IMAGES);
+      const finalImages = finalItems.map((url, idx) =>
+        createMarqueeItem({
+          title: `Arte ${idx + 1}`,
+          url,
+        })
+      );
+
       await onSaveBlock(block.id, {
         ...block,
-        images: nextImages,
-        speedSeconds: Math.min(45, Math.max(15, Number(speedSeconds) || 25)),
+        type: BLOCK_TYPES.IMAGE_MARQUEE,
+        items: finalItems,
+        images: finalImages,
+        speedSeconds: Math.min(60, Math.max(15, Number(speedSeconds) || 38)),
       });
       setPhase('done');
       setTimeout(onClose, 450);
@@ -812,10 +803,11 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
         <div className="sticky top-0 z-10 bg-[#FAFAFC] border-b border-[#E4E4EC] px-6 py-4 flex items-center justify-between">
           <div>
             <div className="font-display text-sm font-black uppercase tracking-wide text-[#111115]">
-              Faixa Contínua de Artes (ImageMarquee)
+              Slide de Imagens (ImageMarquee)
             </div>
             <div className="text-[11px] text-[#52525B]">
-              Upload direto via Firebase Storage de até {MAX_MARQUEE_IMAGES} imagens • Carrossel infinito CSS
+              Array dinâmico de links diretos ou upload (até {MAX_MARQUEE_IMAGES} imagens) • 3 linhas
+              infinitas na vitrine
             </div>
           </div>
           <button
@@ -829,137 +821,119 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
         </div>
 
         <div className="p-6 space-y-5">
-          {/* IMAGENS ATUAIS */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-[#111115]">
-                Artes na Faixa ({images.length}/{MAX_MARQUEE_IMAGES})
-              </label>
-              <span className="text-[11px] text-[#52525B]">
-                {remainingSlots > 0
-                  ? `Você pode enviar mais ${remainingSlots} imagem(ns)`
-                  : 'Limite de 10 imagens atingido'}
-              </span>
-            </div>
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-full bg-[#F3F4F8] border border-[#E4E4EC]">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setInputMode('link')}
+              className={`py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                inputMode === 'link' ? 'bg-white text-[#111115] shadow-sm' : 'text-[#52525B]'
+              }`}
+            >
+              <Link2 className="w-3.5 h-3.5" /> Link Externo (URL)
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setInputMode('upload')}
+              className={`py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
+                inputMode === 'upload' ? 'bg-white text-[#111115] shadow-sm' : 'text-[#52525B]'
+              }`}
+            >
+              <Upload className="w-3.5 h-3.5" /> Upload de Arquivo
+            </button>
+          </div>
 
-            {images.length > 0 ? (
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-                {images.map((img, idx) => (
-                  <div
-                    key={img.id || idx}
-                    className="group relative aspect-[4/5] rounded-2xl overflow-hidden border border-[#E4E4EC] bg-[#F3F4F8]"
+          {inputMode === 'link' ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-[#111115]">
+                  Itens do Slide de Imagens ({urlRows.length}/{MAX_MARQUEE_IMAGES})
+                </label>
+                {urlRows.length < MAX_MARQUEE_IMAGES && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleAddRow}
+                    className="px-3 py-1.5 rounded-full bg-[#111115] hover:bg-[#0055FF] text-white text-xs font-bold flex items-center gap-1 transition-colors"
                   >
-                    <img
-                      src={img.url}
-                      alt={img.title || `Arte ${idx + 1}`}
-                      className="w-full h-full object-cover"
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Adicionar Imagem</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                {urlRows.map((row, idx) => (
+                  <div
+                    key={row.id}
+                    className="flex items-center gap-2.5 p-2.5 rounded-2xl border border-[#E4E4EC] bg-[#FAFAFC]"
+                  >
+                    <div className="w-11 h-14 rounded-xl overflow-hidden border border-[#E4E4EC] bg-white shrink-0 flex items-center justify-center">
+                      {row.url.trim() ? (
+                        <img
+                          src={row.url.trim()}
+                          alt={`Slide ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ImagePlus className="w-4 h-4 text-[#A1A1AA]" />
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={row.url}
+                      disabled={busy}
+                      onChange={(e) => handleUpdateRow(row.id, e.target.value)}
+                      placeholder={`Link Externo (URL) da imagem ${idx + 1} — ex: https://i.postimg.cc/.../arte.jpg`}
+                      className="flex-1 bg-white border border-[#E4E4EC] focus:border-[#0055FF] focus:outline-none px-3.5 py-2.5 text-xs sm:text-sm rounded-xl"
                     />
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => handleRemoveExisting(img.id)}
-                      title="Remover arte"
-                      className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-[#111115]/80 text-white hover:bg-rose-600 transition-colors"
+                      onClick={() => handleRemoveRow(row.id)}
+                      title="Remover item"
+                      className="p-2 rounded-xl border border-[#E4E4EC] bg-white hover:border-rose-500 text-[#52525B] hover:text-rose-600 transition-colors shrink-0"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 ))}
               </div>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-[#E4E4EC] bg-[#FAFAFC] py-6 text-center text-xs text-[#52525B]">
-                Nenhuma arte cadastrada nesta faixa ainda. Selecione até 10 imagens abaixo.
-              </div>
-            )}
-          </div>
 
-          {/* ADICIONAR NOVAS IMAGENS — Upload de Arquivo ou Link Externo (URL) */}
-          {remainingSlots > 0 && (
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-full bg-[#F3F4F8] border border-[#E4E4EC]">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setInputMode('upload')}
-                  className={`py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                    inputMode === 'upload'
-                      ? 'bg-white text-[#111115] shadow-sm'
-                      : 'text-[#52525B]'
-                  }`}
-                >
-                  <Upload className="w-3.5 h-3.5" /> Upload de Arquivo
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setInputMode('link')}
-                  className={`py-2 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-colors ${
-                    inputMode === 'link'
-                      ? 'bg-white text-[#111115] shadow-sm'
-                      : 'text-[#52525B]'
-                  }`}
-                >
-                  <Link2 className="w-3.5 h-3.5" /> Link Externo (URL)
-                </button>
-              </div>
-
-              {inputMode === 'upload' ? (
-                <div className="border-2 border-dashed border-[#9999FF]/60 bg-[#9999FF]/10 rounded-2xl p-5 space-y-3">
-                  <label className="block text-xs font-bold text-[#4848d6]">
-                    Selecionar Novas Artes (até {remainingSlots} imagem(ns))
-                  </label>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/*"
-                    multiple
-                    disabled={busy}
-                    onChange={handleSelectFiles}
-                    className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
-                  />
-                  {pendingPreviews.length > 0 && (
-                    <div className="space-y-2 pt-2">
-                      <div className="text-[11px] font-bold text-[#111115]">
-                        Prontas para upload ({pendingPreviews.length} selecionada(s)):
-                      </div>
-                      <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
-                        {pendingPreviews.map((src, idx) => (
-                          <img
-                            key={idx}
-                            src={src}
-                            alt={`Nova arte ${idx + 1}`}
-                            className="aspect-[4/5] w-full object-cover rounded-xl border border-[#9999FF]"
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="border border-[#9999FF]/50 bg-[#FAFAFC] rounded-2xl p-4 space-y-3">
-                  <label className="block text-xs font-bold text-[#111115]">
-                    Colar Link(s) Externo(s) das Imagens (Postimages, Imgur, etc.)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={externalUrlInput}
-                      disabled={busy}
-                      onChange={(e) => setExternalUrlInput(e.target.value)}
-                      placeholder="https://i.postimg.cc/.../arte.jpg (separe vários com vírgula)"
-                      className="flex-1 bg-white border border-[#E4E4EC] focus:border-[#0055FF] focus:outline-none px-4 py-2.5 text-sm rounded-xl"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleAddExternalUrl}
-                      className="px-4 py-2.5 rounded-xl bg-[#111115] hover:bg-[#0055FF] text-white text-xs font-bold transition-colors shrink-0"
-                    >
-                      + Adicionar
-                    </button>
+              <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-300/60 rounded-xl px-3.5 py-2">
+                Atenção: Copie o 'Link Direto' da imagem (a URL deve terminar obrigatoriamente em
+                .jpg, .png ou .webp)
+              </p>
+            </div>
+          ) : (
+            <div className="border-2 border-dashed border-[#9999FF]/60 bg-[#9999FF]/10 rounded-2xl p-5 space-y-3">
+              <label className="block text-xs font-bold text-[#4848d6]">
+                Selecionar Novas Artes via Upload (até {remainingSlots} imagem(ns))
+              </label>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/*"
+                multiple
+                disabled={busy}
+                onChange={handleSelectFiles}
+                className="w-full text-xs text-[#52525B] file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
+              />
+              {pendingPreviews.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <div className="text-[11px] font-bold text-[#111115]">
+                    Prontas para upload ({pendingPreviews.length} selecionada(s)):
                   </div>
-                  <p className="text-[11px] text-[#52525B]">
-                    Salva a URL diretamente no Firestore sem usar o Firebase Storage.
-                  </p>
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                    {pendingPreviews.map((src, idx) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`Nova arte ${idx + 1}`}
+                        className="aspect-[4/5] w-full object-cover rounded-xl border border-[#9999FF]"
+                      />
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -972,13 +946,13 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
                 Velocidade do Loop Contínuo (segundos)
               </div>
               <div className="text-[11px] text-[#52525B]">
-                Tempo para completar 1 ciclo horizontal (`translateX(0)` → `translateX(-50%)`)
+                Tempo para completar 1 ciclo horizontal nas 3 linhas
               </div>
             </div>
             <input
               type="number"
               min={15}
-              max={45}
+              max={60}
               disabled={busy}
               value={speedSeconds}
               onChange={(e) => setSpeedSeconds(e.target.value)}
@@ -986,7 +960,6 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
             />
           </div>
 
-          {/* BARRA DE PROGRESSO VISUAL */}
           {progress && phase !== 'idle' && (
             <div className="rounded-2xl border border-[#E4E4EC] bg-[#FAFAFC] p-4">
               <ProgressBar
@@ -1034,8 +1007,8 @@ const MarqueeEditorModal = ({ block, onClose, onSaveBlock }) => {
                   : phase === 'saving'
                   ? 'Salvando no Firestore...'
                   : phase === 'done'
-                  ? 'Faixa Salva!'
-                  : 'Salvar Faixa ImageMarquee'}
+                  ? 'Slide Salvo!'
+                  : 'Salvar Slide de Imagens'}
               </span>
             </button>
           </div>
@@ -1228,7 +1201,7 @@ export const VideoBlockBuilder = ({
             className="px-3.5 py-2 rounded-full bg-[#9999FF]/20 hover:bg-[#9999FF] text-[#4848d6] hover:text-[#111115] transition-colors flex items-center gap-1.5"
           >
             <Images className="w-3.5 h-3.5" />
-            <span>+ Faixa de Artes (ImageMarquee)</span>
+            <span>+ Slide de Imagens (ImageMarquee)</span>
           </button>
           <span className="px-3 py-1.5 rounded-full bg-[#F3F4F8] text-[#111115]">
             {blocks.length} bloco(s) • {totalVideos} vídeo(s)

@@ -66,14 +66,24 @@ export const createMarqueeItem = (data = {}) => ({
 
 export const createBlock = (type, extra = {}) => {
   if (type === BLOCK_TYPES.IMAGE_MARQUEE) {
+    const rawItems = Array.isArray(extra.items)
+      ? extra.items
+          .map((it) => (typeof it === 'string' ? it.trim() : it?.url?.trim() || ''))
+          .filter(Boolean)
+      : Array.isArray(extra.images)
+      ? extra.images.map((img) => img?.url?.trim() || '').filter(Boolean)
+      : [];
+    const items = rawItems.slice(0, MAX_MARQUEE_IMAGES);
+    const images = items.map((url, idx) =>
+      createMarqueeItem({ title: `Arte ${idx + 1}`, url })
+    );
     return {
       id: uid('block'),
       type: BLOCK_TYPES.IMAGE_MARQUEE,
-      title: extra.title || 'Faixa Contínua de Artes',
-      speedSeconds: Number(extra.speedSeconds) || 25,
-      images: Array.isArray(extra.images)
-        ? extra.images.slice(0, MAX_MARQUEE_IMAGES).map((img) => createMarqueeItem(img))
-        : [],
+      title: extra.title || 'Slide de Imagens',
+      speedSeconds: Number(extra.speedSeconds) || 38,
+      items,
+      images,
       slots: [],
     };
   }
@@ -96,21 +106,44 @@ export const normalizeBlocks = (blocks) =>
     )
     .map((b) => {
       if (b.type === BLOCK_TYPES.IMAGE_MARQUEE) {
-        const rawImages = Array.isArray(b.images) ? b.images : [];
-        const images = rawImages
-          .filter((img) => img && typeof img === 'object' && img.url)
-          .slice(0, MAX_MARQUEE_IMAGES)
-          .map((img) => ({
-            id: img.id || uid('art'),
-            title: img.title || '',
-            url: img.url,
-            fileName: img.fileName || null,
-          }));
+        const fromItems = Array.isArray(b.items)
+          ? b.items
+              .map((it, idx) => {
+                const url = typeof it === 'string' ? it.trim() : it?.url?.trim() || '';
+                if (!url) return null;
+                return {
+                  id: (typeof it === 'object' && it?.id) || uid(`art-${idx}`),
+                  title: (typeof it === 'object' && it?.title) || `Arte ${idx + 1}`,
+                  url,
+                  fileName: (typeof it === 'object' && it?.fileName) || null,
+                };
+              })
+              .filter(Boolean)
+          : [];
+
+        const fromImages = Array.isArray(b.images)
+          ? b.images
+              .filter((img) => img && typeof img === 'object' && img.url && String(img.url).trim())
+              .map((img, idx) => ({
+                id: img.id || uid(`art-${idx}`),
+                title: img.title || `Arte ${idx + 1}`,
+                url: String(img.url).trim(),
+                fileName: img.fileName || null,
+              }))
+          : [];
+
+        const images = (fromItems.length > 0 ? fromItems : fromImages).slice(
+          0,
+          MAX_MARQUEE_IMAGES
+        );
+        const items = images.map((img) => img.url);
+
         return {
           id: b.id || uid('block'),
           type: BLOCK_TYPES.IMAGE_MARQUEE,
-          title: b.title || 'Faixa Contínua de Artes',
-          speedSeconds: Math.min(60, Math.max(10, Number(b.speedSeconds) || 25)),
+          title: b.title || 'Slide de Imagens',
+          speedSeconds: Math.min(60, Math.max(10, Number(b.speedSeconds) || 38)),
+          items,
           images,
           slots: [],
         };
@@ -223,7 +256,9 @@ export const deriveBlocksFromVideos = (videos = [], designs = []) => {
  */
 export const getSlotThumbnail = (slot) => {
   if (!slot) return '';
-  if (slot.thumbnailUrl) return slot.thumbnailUrl;
+  if (slot.thumbnailUrl && String(slot.thumbnailUrl).trim()) {
+    return String(slot.thumbnailUrl).trim();
+  }
   const ytId = extractYouTubeId(slot.videoId || slot.videoUrl || '');
   if (ytId) return getYouTubeThumbnailUrl(ytId);
   return '';

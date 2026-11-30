@@ -1610,8 +1610,9 @@ export const AdminDashboard = () => {
                               placeholder="https://i.postimg.cc/.../arte1.jpg (separe várias URLs com vírgula)"
                               className="w-full bg-white border border-[#E4E4EC] focus:border-[#31A8FF] focus:outline-none px-4 py-3 text-sm text-[#111115] rounded-xl"
                             />
-                            <p className="text-[11px] text-[#52525B]">
-                              Salva diretamente no Firestore sem fazer upload para o Firebase Storage.
+                            <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-300/60 rounded-lg px-3 py-1.5">
+                              Atenção: Copie o 'Link Direto' da imagem (a URL deve terminar
+                              obrigatoriamente em .jpg, .png ou .webp)
                             </p>
                           </div>
                         )}
@@ -1725,13 +1726,19 @@ export const AdminDashboard = () => {
                               className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border file:border-[#E4E4EC] file:bg-white file:text-[#111115] file:font-bold cursor-pointer"
                             />
                           ) : (
-                            <input
-                              type="text"
-                              value={rawUrlInput}
-                              onChange={(e) => setRawUrlInput(e.target.value)}
-                              placeholder="https://i.postimg.cc/.../antes.jpg"
-                              className="w-full bg-white border border-[#E4E4EC] focus:border-[#9999FF] focus:outline-none px-3 py-2 text-xs text-[#111115] rounded-xl"
-                            />
+                            <div className="space-y-1.5">
+                              <input
+                                type="text"
+                                value={rawUrlInput}
+                                onChange={(e) => setRawUrlInput(e.target.value)}
+                                placeholder="https://i.postimg.cc/.../antes.jpg"
+                                className="w-full bg-white border border-[#E4E4EC] focus:border-[#9999FF] focus:outline-none px-3 py-2 text-xs text-[#111115] rounded-xl"
+                              />
+                              <p className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-300/60 rounded-lg px-2.5 py-1">
+                                Atenção: Copie o 'Link Direto' da imagem (a URL deve terminar
+                                obrigatoriamente em .jpg, .png ou .webp)
+                              </p>
+                            </div>
                           )}
                         </div>
 
@@ -1773,13 +1780,19 @@ export const AdminDashboard = () => {
                               className="w-full text-xs text-[#52525B] file:mr-3 file:py-1.5 file:px-3 file:rounded-full file:border-0 file:bg-[#9999FF] file:text-[#111115] file:font-bold cursor-pointer"
                             />
                           ) : (
-                            <input
-                              type="text"
-                              value={vfxUrlInput}
-                              onChange={(e) => setVfxUrlInput(e.target.value)}
-                              placeholder="https://i.postimg.cc/.../depois.jpg"
-                              className="w-full bg-white border border-[#9999FF]/50 focus:border-[#4848d6] focus:outline-none px-3 py-2 text-xs text-[#111115] rounded-xl"
-                            />
+                            <div className="space-y-1.5">
+                              <input
+                                type="text"
+                                value={vfxUrlInput}
+                                onChange={(e) => setVfxUrlInput(e.target.value)}
+                                placeholder="https://i.postimg.cc/.../depois.jpg"
+                                className="w-full bg-white border border-[#9999FF]/50 focus:border-[#4848d6] focus:outline-none px-3 py-2 text-xs text-[#111115] rounded-xl"
+                              />
+                              <p className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-300/60 rounded-lg px-2.5 py-1">
+                                Atenção: Copie o 'Link Direto' da imagem (a URL deve terminar
+                                obrigatoriamente em .jpg, .png ou .webp)
+                              </p>
+                            </div>
                           )}
                         </div>
                       </div>

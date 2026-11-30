@@ -221,9 +221,9 @@ const VerticalDirectCard = ({
 };
 
 const GRID_COLS = {
-  1: 'md:grid-cols-1 md:max-w-xs md:mx-auto',
-  2: 'md:grid-cols-2 md:max-w-2xl md:mx-auto',
-  3: 'md:grid-cols-3',
+  1: 'flex justify-center items-center mx-auto max-w-[340px]',
+  2: 'flex flex-col sm:flex-row justify-center items-center gap-6 mx-auto max-w-3xl',
+  3: 'flex md:grid md:grid-cols-3 gap-6 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-4 md:pb-0 items-center',
 };
 
 const VerticalPinnedGrid = ({ block, onSelectModal }) => {
@@ -250,20 +250,30 @@ const VerticalPinnedGrid = ({ block, onSelectModal }) => {
         style={{ perspective: '1400px' }}
         className="sticky top-0 h-screen w-full flex items-center justify-center overflow-visible z-10"
       >
-        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8 flex justify-center items-center">
           <div
             style={{ transformStyle: 'preserve-3d' }}
-            className={`flex md:grid ${GRID_COLS[slots.length]} gap-6 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-4 md:pb-0 items-center`}
+            className={`w-full ${GRID_COLS[slots.length] || GRID_COLS[3]}`}
           >
             {slots.map((slot, idx) => (
-              <VerticalDirectCard
+              <div
                 key={slot.id}
-                slot={slot}
-                centerOffset={(slots.length - 1) / 2 - idx}
-                progress={progress}
-                isDesktop={isDesktop}
-                onSelectModal={onSelectModal}
-              />
+                className={
+                  slots.length === 1
+                    ? 'w-full max-w-[340px] mx-auto'
+                    : slots.length === 2
+                    ? 'w-full max-w-[340px]'
+                    : 'w-full'
+                }
+              >
+                <VerticalDirectCard
+                  slot={slot}
+                  centerOffset={(slots.length - 1) / 2 - idx}
+                  progress={progress}
+                  isDesktop={isDesktop}
+                  onSelectModal={onSelectModal}
+                />
+              </div>
             ))}
           </div>
         </div>
@@ -379,9 +389,23 @@ const rotateArray = (arr, offset) => {
 };
 
 const InfiniteImageMarquee = ({ block }) => {
-  const rawImages = Array.isArray(block?.images)
-    ? block.images.filter((img) => img && img.url).slice(0, 10)
+  // Lê `block.items` (array de URLs puras) ou `block.images` (objetos { url })
+  const rawFromItems = Array.isArray(block?.items)
+    ? block.items
+        .map((it, idx) => {
+          const url = typeof it === 'string' ? it.trim() : String(it?.url || '').trim();
+          return url ? { id: `item-${idx}`, url } : null;
+        })
+        .filter(Boolean)
     : [];
+
+  const rawFromImages = Array.isArray(block?.images)
+    ? block.images
+        .filter((img) => img && img.url && String(img.url).trim())
+        .map((img, idx) => ({ id: img.id || `img-${idx}`, url: String(img.url).trim() }))
+    : [];
+
+  const rawImages = (rawFromItems.length > 0 ? rawFromItems : rawFromImages).slice(0, 10);
 
   if (rawImages.length === 0) return null;
 
@@ -565,7 +589,10 @@ export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
   const resolvedBlocks = useMemo(() => {
     const list = Array.isArray(blocks) ? [...blocks] : [];
     const hasMarqueeWithImages = list.some(
-      (b) => b?.type === BLOCK_TYPES.IMAGE_MARQUEE && Array.isArray(b.images) && b.images.length > 0
+      (b) =>
+        b?.type === BLOCK_TYPES.IMAGE_MARQUEE &&
+        ((Array.isArray(b.items) && b.items.length > 0) ||
+          (Array.isArray(b.images) && b.images.length > 0))
     );
 
     if (hasMarqueeWithImages) {
