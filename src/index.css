@@ -64,9 +64,25 @@ h1, h2, h3, h4, .font-display {
   }
 }
 
+@keyframes marqueeTickerReverse {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
 .animate-marquee-ticker {
   display: flex;
   width: max-content;
   animation: marqueeTicker var(--marquee-duration, 26s) linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-ticker-reverse {
+  display: flex;
+  width: max-content;
+  animation: marqueeTickerReverse var(--marquee-duration, 32s) linear infinite;
   will-change: transform;
 }

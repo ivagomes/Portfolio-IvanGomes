@@ -3,12 +3,11 @@ import {
   AnimatePresence,
   motion,
   useInView,
-  useMotionValueEvent,
   useScroll,
   useSpring,
   useTransform,
 } from 'framer-motion';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Maximize2, Volume2, X } from 'lucide-react';
 import {
   BLOCK_TYPES,
   buildYouTubeEmbedUrl,
@@ -18,10 +17,6 @@ import {
   isSlotFilled,
 } from '../utils/videoBlocks';
 
-/* Thresholds com histerese: capas viram iframe/vídeo quando o deck alinha e o scroll assenta. */
-const ALIGN_ON = 0.93;
-const ALIGN_OFF = 0.82;
-const SCROLL_SETTLE_MS = 180;
 const CROSSFADE = { duration: 0.65, ease: [0.16, 1, 0.3, 1] };
 
 const VIGNETTE_MASK = {
@@ -43,7 +38,7 @@ const useIsDesktop = () => {
   return isDesktop;
 };
 
-/** Placeholder elegante quando não há capa cadastrada. */
+/** Placeholder elegante quando não há capa cadastrada (usado no bloco horizontal). */
 const ThumbPlaceholder = ({ title }) => (
   <div className="absolute inset-0 z-20 pointer-events-none bg-gradient-to-br from-[#1b1b22] via-[#2a1730] to-[#14142a] flex items-end p-5">
     <span className="font-display text-white/80 text-sm font-bold line-clamp-2">{title}</span>
@@ -51,8 +46,7 @@ const ThumbPlaceholder = ({ title }) => (
 );
 
 /* ================================================================
- * FACADE — capa (hqdefault.jpg) na frente → fade-in revelando o
- * <iframe> do YouTube (ou <video>) por trás quando o scroll assenta
+ * FACADE (Usado pelo Bloco Horizontal 16:9)
  * ================================================================ */
 const FacadeMedia = ({
   slot,
@@ -76,7 +70,6 @@ const FacadeMedia = ({
 
   return (
     <>
-      {/* Camada de mídia por trás da capa (só existe no DOM após a animação assentar) */}
       {showMedia &&
         (embed.type === 'iframe' ? (
           <motion.iframe
@@ -109,7 +102,6 @@ const FacadeMedia = ({
           />
         ))}
 
-      {/* Capa estática (hqdefault.jpg ou upload) que conduz toda a coreografia de scroll */}
       {thumb ? (
         <motion.img
           src={thumb}
@@ -130,189 +122,255 @@ const FacadeMedia = ({
 };
 
 /* ================================================================
- * BLOCO VERTICAL (3 × 9:16) — Deck de Cartas guiado pelo scroll
+ * 1. BLOCO VERTICAL (3 × 9:16) — Pinned Scroll 300vh, Retenção 0.6->1.0
+ *    e Autoplay Imediato (Sem Facade) + Clique abre Modal Fullscreen
  * ================================================================ */
-const VerticalFacadeCard = ({
+const VerticalDirectCard = ({
   slot,
   centerOffset,
   progress,
   isDesktop,
-  showMedia,
-  isFocused,
-  onToggleFocus,
+  onSelectModal,
 }) => {
-  const videoRef = useRef(null);
-  const x = useTransform(progress, [0, 1], [`${centerOffset * 107}%`, '0%']);
-  const rotateZ = useTransform(progress, [0, 1], [-centerOffset * 6, 0]);
-  const rotateY = useTransform(progress, [0, 1], [centerOffset * 14, 0]);
-  const z = useTransform(progress, [0, 1], [-Math.abs(centerOffset) * 60, 0]);
-  const scale = useTransform(progress, [0, 1], [0.92, 1]);
+  const embed = getEmbedForSlot(slot);
 
-  // Áudio: só o card em foco toca com som.
-  useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return;
-    el.muted = !isFocused;
-    if (isFocused) {
-      el.volume = 1;
-      el.play().catch(() => {});
-    }
-  }, [isFocused, showMedia]);
+  // Abertura das cartas ocorre de 0 a 0.6; de 0.6 até 1.0 permanecem alinhadas (margem de retenção)
+  const x = useTransform(progress, [0, 0.6, 1], [`${centerOffset * 107}%`, '0%', '0%']);
+  const rotateZ = useTransform(progress, [0, 0.6, 1], [-centerOffset * 6, 0, 0]);
+  const rotateY = useTransform(progress, [0, 0.6, 1], [centerOffset * 14, 0, 0]);
+  const z = useTransform(progress, [0, 0.6, 1], [-Math.abs(centerOffset) * 60, 0, 0]);
+  const cardOpenScale = useTransform(progress, [0, 0.6, 1], [0.92, 1, 1]);
+
+  // URL de autoplay imediato silencioso e em loop para o YouTube
+  const immediateYoutubeSrc = embed.videoId
+    ? `https://www.youtube.com/embed/${embed.videoId}?autoplay=1&mute=1&controls=0&playsinline=1&loop=1&modestbranding=1&rel=0&playlist=${embed.videoId}`
+    : embed.src;
 
   return (
     <motion.div
       style={
         isDesktop
-          ? { x, rotateZ, rotateY, z, scale, zIndex: 10 - Math.round(Math.abs(centerOffset) * 2) }
+          ? {
+              x,
+              rotateZ,
+              rotateY,
+              z,
+              scale: cardOpenScale,
+              zIndex: 10 - Math.round(Math.abs(centerOffset) * 2),
+            }
           : undefined
       }
-      className="relative min-w-[78vw] sm:min-w-[300px] md:min-w-0 snap-center"
+      className="relative min-w-[78vw] sm:min-w-[280px] md:min-w-0 snap-center"
     >
-      <motion.div
+      <div
         role="button"
         tabIndex={0}
-        aria-pressed={isFocused}
-        aria-label={slot.title || 'Vídeo'}
-        onClick={onToggleFocus}
+        aria-label={`Assistir ${slot.title || 'vídeo'} com áudio em tela cheia`}
+        onClick={() => onSelectModal(slot)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            onToggleFocus();
+            onSelectModal(slot);
           }
         }}
-        animate={{ scale: isFocused ? 1.05 : 1, y: isFocused ? -6 : 0 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-        className={`bg-white border rounded-3xl overflow-hidden cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#EA77FF] transition-shadow ${
-          isFocused
-            ? 'border-[#EA77FF] shadow-[0_32px_90px_rgba(0,0,0,0.45)]'
-            : 'border-[#E4E4EC] shadow-studio hover:border-[#EA77FF]/60'
-        }`}
+        className="group bg-white border border-[#E4E4EC] hover:border-[#EA77FF] rounded-3xl shadow-studio hover:shadow-studio-hover overflow-hidden cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#EA77FF] transition-colors"
       >
-        <div className="relative w-full aspect-[9/16] bg-[#111115] overflow-hidden">
-          <FacadeMedia
-            slot={slot}
-            showMedia={showMedia}
-            muted={!isFocused}
-            videoRef={videoRef}
-          />
-
-          {showMedia && (
-            <span className="pointer-events-none absolute top-3 right-3 z-30 w-8 h-8 rounded-full bg-[#111115]/55 backdrop-blur-md flex items-center justify-center text-white">
-              {isFocused ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            </span>
+        <div className="relative w-full aspect-[9/16] max-h-[68vh] bg-[#111115] overflow-hidden">
+          {embed.type === 'iframe' ? (
+            <iframe
+              src={immediateYoutubeSrc}
+              title={slot.title || 'Vídeo Vertical'}
+              className="absolute inset-0 w-full h-full border-0 pointer-events-none"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            />
+          ) : (
+            <video
+              src={embed.src}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            />
           )}
+
+          {/* Indicador sutil de clique para expandir com som */}
+          <div className="pointer-events-none absolute top-3 right-3 z-20 px-3 py-1.5 rounded-full bg-[#111115]/65 backdrop-blur-md text-white text-[11px] font-bold flex items-center gap-1.5 opacity-85 group-hover:opacity-100 group-hover:bg-[#EA77FF] transition-all">
+            <Volume2 className="w-3.5 h-3.5" />
+            <Maximize2 className="w-3 h-3" />
+          </div>
         </div>
 
-        <div className="p-5 bg-white border-t border-[#E4E4EC]">
+        <div className="p-4 sm:p-5 bg-white border-t border-[#E4E4EC]">
           {slot.category && (
             <span className="text-[11px] font-bold text-[#a81ec4] uppercase tracking-wider">
               {slot.category}
             </span>
           )}
-          <h3 className="font-display text-lg font-extrabold text-[#111115] mt-0.5 truncate">
+          <h3 className="font-display text-base sm:text-lg font-extrabold text-[#111115] mt-0.5 truncate">
             {slot.title}
           </h3>
           {slot.description && (
-            <p className="text-xs text-[#52525B] mt-1 line-clamp-2">{slot.description}</p>
+            <p className="text-xs text-[#52525B] mt-1 line-clamp-1">{slot.description}</p>
           )}
         </div>
-      </motion.div>
+      </div>
     </motion.div>
   );
 };
 
 const GRID_COLS = {
-  1: 'md:grid-cols-1 md:max-w-sm md:mx-auto',
-  2: 'md:grid-cols-2 md:max-w-3xl md:mx-auto',
+  1: 'md:grid-cols-1 md:max-w-xs md:mx-auto',
+  2: 'md:grid-cols-2 md:max-w-2xl md:mx-auto',
   3: 'md:grid-cols-3',
 };
 
-const VerticalFacadeGrid = ({ block, focusedId, onToggleFocus }) => {
+const VerticalPinnedGrid = ({ block, onSelectModal }) => {
   const slots = block.slots.filter(isSlotFilled);
-  const containerRef = useRef(null);
-  const settleTimerRef = useRef(null);
+  const trackRef = useRef(null);
   const isDesktop = useIsDesktop();
-  const inView = useInView(containerRef, { amount: 0.35 });
-  const [settled, setSettled] = useState(false);
 
+  // Pinned Scroll: acompanha a rolagem de 0 a 1 ao longo dos 300vh do container pai
   const { scrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ['start 85%', 'center 55%'],
+    target: trackRef,
+    offset: ['start start', 'end end'],
   });
-  const progress = useSpring(scrollYProgress, { stiffness: 90, damping: 24, restDelta: 0.001 });
-
-  const scheduleSettleCheck = (val) => {
-    if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
-    if (val >= ALIGN_ON) {
-      settleTimerRef.current = setTimeout(() => {
-        setSettled(true);
-      }, SCROLL_SETTLE_MS);
-    } else if (val < ALIGN_OFF) {
-      setSettled(false);
-    }
-  };
-
-  // GATILHO DE TROCA: somente quando as 3 cartas estão alinhadas E o scroll/animação parar.
-  useMotionValueEvent(progress, 'change', (v) => {
-    if (!isDesktop) return;
-    scheduleSettleCheck(v);
+  const progress = useSpring(scrollYProgress, {
+    stiffness: 95,
+    damping: 24,
+    restDelta: 0.001,
   });
-
-  useEffect(() => {
-    if (isDesktop) {
-      scheduleSettleCheck(progress.get());
-      const onWindowScroll = () => {
-        if (progress.get() >= ALIGN_ON) {
-          scheduleSettleCheck(progress.get());
-        }
-      };
-      window.addEventListener('scroll', onWindowScroll, { passive: true });
-      return () => {
-        window.removeEventListener('scroll', onWindowScroll);
-        if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
-      };
-    }
-    if (!inView) {
-      setSettled(false);
-      return undefined;
-    }
-    const t = setTimeout(() => setSettled(true), SCROLL_SETTLE_MS);
-    return () => clearTimeout(t);
-  }, [isDesktop, inView, progress]);
 
   if (slots.length === 0) return null;
-  const hasFocus = slots.some((s) => s.id === focusedId);
 
   return (
-    <div
-      ref={containerRef}
-      style={{ perspective: '1400px' }}
-      className={`relative ${hasFocus ? 'z-50' : 'z-10'} max-w-6xl mx-auto px-4 lg:px-8`}
-    >
+    <div ref={trackRef} className="relative w-full h-[300vh]">
       <div
-        style={{ transformStyle: 'preserve-3d' }}
-        className={`flex md:grid ${GRID_COLS[slots.length]} gap-6 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-4 md:pb-0`}
+        style={{ perspective: '1400px' }}
+        className="sticky top-0 h-screen w-full flex items-center justify-center overflow-visible z-10"
       >
-        {slots.map((slot, idx) => (
-          <VerticalFacadeCard
-            key={slot.id}
-            slot={slot}
-            centerOffset={(slots.length - 1) / 2 - idx}
-            progress={progress}
-            isDesktop={isDesktop}
-            showMedia={settled || focusedId === slot.id}
-            isFocused={focusedId === slot.id}
-            onToggleFocus={() => onToggleFocus(slot.id)}
-          />
-        ))}
+        <div className="w-full max-w-5xl mx-auto px-4 lg:px-8">
+          <div
+            style={{ transformStyle: 'preserve-3d' }}
+            className={`flex md:grid ${GRID_COLS[slots.length]} gap-6 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-4 md:pb-0 items-center`}
+          >
+            {slots.map((slot, idx) => (
+              <VerticalDirectCard
+                key={slot.id}
+                slot={slot}
+                centerOffset={(slots.length - 1) / 2 - idx}
+                progress={progress}
+                isDesktop={isDesktop}
+                onSelectModal={onSelectModal}
+              />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
 };
 
 /* ================================================================
- * BLOCO FAIXA CONTÍNUA DE ARTES (ImageMarquee — Infinite CSS Ticker)
+ * 2. MODAL EM PRIMEIRO PLANO (Fullscreen z-[9999] + Som Ativado + Controles)
  * ================================================================ */
+const VerticalVideoModal = ({ slot, onClose }) => {
+  if (!slot) return null;
+  const embed = getEmbedForSlot(slot);
+
+  const modalYoutubeSrc = embed.videoId
+    ? `https://www.youtube.com/embed/${embed.videoId}?autoplay=1&mute=0&controls=1&playsinline=1&loop=1&modestbranding=1&rel=0&playlist=${embed.videoId}`
+    : embed.src;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onClick={onClose}
+      className="fixed inset-0 z-[9999] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 sm:p-6"
+    >
+      {/* Botão X fixo no canto superior direito */}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Fechar vídeo"
+        className="fixed top-5 right-5 z-[10000] w-12 h-12 rounded-full bg-white/15 hover:bg-white text-white hover:text-[#111115] border border-white/25 backdrop-blur-md flex items-center justify-center transition-all shadow-2xl"
+      >
+        <X className="w-6 h-6" />
+      </button>
+
+      <motion.div
+        initial={{ scale: 0.92, opacity: 0, y: 16 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        exit={{ scale: 0.92, opacity: 0, y: 16 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-[420px] max-h-[90vh] flex flex-col bg-[#111115] border border-white/20 rounded-3xl overflow-hidden shadow-[0_32px_120px_rgba(0,0,0,0.85)]"
+      >
+        <div className="relative w-full aspect-[9/16] max-h-[78vh] bg-black">
+          {embed.type === 'iframe' ? (
+            <iframe
+              key={`modal-${embed.videoId || embed.src}`}
+              src={modalYoutubeSrc}
+              title={slot.title || 'Vídeo em Tela Cheia'}
+              className="w-full h-full border-0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+            />
+          ) : (
+            <video
+              key={`modal-${embed.src}`}
+              src={embed.src}
+              autoPlay
+              controls
+              loop
+              playsInline
+              className="w-full h-full object-contain"
+            />
+          )}
+        </div>
+
+        {(slot.title || slot.description) && (
+          <div className="p-4 sm:p-5 bg-white text-[#111115] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              {slot.category && (
+                <span className="text-[10px] font-bold text-[#a81ec4] uppercase tracking-wider block">
+                  {slot.category}
+                </span>
+              )}
+              {slot.title && (
+                <h4 className="font-display text-base font-extrabold truncate">{slot.title}</h4>
+              )}
+              {slot.description && (
+                <p className="text-xs text-[#52525B] line-clamp-1 mt-0.5">{slot.description}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-full bg-[#F3F4F8] hover:bg-rose-500 hover:text-white text-xs font-bold text-[#111115] transition-colors shrink-0"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+      </motion.div>
+    </motion.div>
+  );
+};
+
+/* ================================================================
+ * 3. BLOCO FAIXA CONTÍNUA DE ARTES (ImageMarquee — 3 Linhas Independentes,
+ *    Altura Fixa + w-auto + object-contain e Linha Central Assimétrica)
+ * ================================================================ */
+const rotateArray = (arr, offset) => {
+  if (!arr.length) return [];
+  const shift = offset % arr.length;
+  return [...arr.slice(shift), ...arr.slice(0, shift)];
+};
+
 const InfiniteImageMarquee = ({ block }) => {
   const rawImages = Array.isArray(block?.images)
     ? block.images.filter((img) => img && img.url).slice(0, 10)
@@ -320,18 +378,32 @@ const InfiniteImageMarquee = ({ block }) => {
 
   if (rawImages.length === 0) return null;
 
-  // Garante largura suficiente antes de duplicar [originais + cópia exata à direita]
-  const baseImages =
-    rawImages.length >= 5
-      ? rawImages
-      : Array.from({ length: Math.ceil(6 / rawImages.length) }, () => rawImages).flat();
+  const baseSpeed = Math.min(45, Math.max(18, Number(block?.speedSeconds) || 26));
 
-  // Duplicação estrita: array original + cópia exata logo à direita para translateX(0) -> translateX(-50%)
-  const tickerTrack = [...baseImages, ...baseImages];
-  const durationSec = Math.min(45, Math.max(18, Number(block?.speedSeconds) || 26));
+  // Gera 3 linhas horizontais independentes com deslocamentos/ordens distintas
+  const rows = [
+    {
+      id: 'row-top',
+      items: rotateArray(rawImages, 0),
+      reverse: false,
+      duration: baseSpeed,
+    },
+    {
+      id: 'row-middle',
+      items: rotateArray([...rawImages].reverse(), 1),
+      reverse: true, // Linha do meio com direção invertida e velocidade diferente
+      duration: Math.round(baseSpeed * 1.22),
+    },
+    {
+      id: 'row-bottom',
+      items: rotateArray(rawImages, 2),
+      reverse: false,
+      duration: Math.round(baseSpeed * 0.92),
+    },
+  ];
 
   return (
-    <div className="relative z-10 w-full py-4 overflow-hidden select-none">
+    <div className="relative z-10 w-full py-6 space-y-5 sm:space-y-6 overflow-hidden select-none">
       {/* Esfumaçado sutil nas laterais da faixa para fusão com #FAFAFC */}
       <div
         className="pointer-events-none absolute inset-y-0 left-0 w-16 sm:w-28 z-20"
@@ -346,25 +418,43 @@ const InfiniteImageMarquee = ({ block }) => {
         }}
       />
 
-      <div
-        className="flex w-max animate-marquee-ticker"
-        style={{ '--marquee-duration': `${durationSec}s` }}
-      >
-        {tickerTrack.map((img, idx) => (
-          <div key={`${img.id || 'art'}-${idx}`} className="shrink-0 pr-5 sm:pr-6">
-            <div className="h-56 sm:h-64 lg:h-72 aspect-[4/5] rounded-3xl overflow-hidden bg-white border border-[#E4E4EC] shadow-studio group">
-              <img
-                src={img.url}
-                alt={img.title || `Arte ${(idx % rawImages.length) + 1}`}
-                loading="lazy"
-                decoding="async"
-                draggable={false}
-                className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-              />
+      {rows.map((row) => {
+        // Garante largura suficiente na metade base antes de duplicar [originais + cópia exata]
+        const baseRow =
+          row.items.length >= 6
+            ? row.items
+            : Array.from({ length: Math.ceil(8 / row.items.length) }, () => row.items).flat();
+        const tickerTrack = [...baseRow, ...baseRow];
+
+        return (
+          <div key={row.id} className="w-full overflow-hidden">
+            <div
+              className={`flex w-max items-center ${
+                row.reverse ? 'animate-marquee-ticker-reverse' : 'animate-marquee-ticker'
+              }`}
+              style={{ '--marquee-duration': `${row.duration}s` }}
+            >
+              {tickerTrack.map((img, idx) => (
+                <div
+                  key={`${row.id}-${img.id || 'art'}-${idx}`}
+                  className="shrink-0 pr-5 sm:pr-6 flex items-center"
+                >
+                  <div className="h-48 sm:h-56 lg:h-64 w-auto rounded-2xl overflow-hidden bg-white border border-[#E4E4EC] shadow-studio p-1.5 flex items-center justify-center group">
+                    <img
+                      src={img.url}
+                      alt={img.title || `Arte ${(idx % rawImages.length) + 1}`}
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                      className="h-full w-auto max-w-none object-contain rounded-xl transition-transform duration-500 group-hover:scale-[1.02]"
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 };
@@ -380,7 +470,6 @@ const HorizontalFacadeBlock = ({ block }) => {
   const [showMedia, setShowMedia] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
 
-  // Carrega a capa primeiro; só monta o vídeo quando o bloco está de fato na tela e o scroll assenta.
   useEffect(() => {
     if (!inView) {
       setShowMedia(false);
@@ -466,19 +555,16 @@ const HorizontalFacadeBlock = ({ block }) => {
 
 /* ================================================================
  * RENDERIZADOR DO BLOCK ENGINE
- * Garante que o bloco ImageMarquee apareça ANTES do Vídeo Horizontal.
  * ================================================================ */
 export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
-  const [focusedId, setFocusedId] = useState(null);
+  const [modalSlot, setModalSlot] = useState(null);
 
   useEffect(() => {
-    if (!focusedId) return undefined;
-    const onKey = (e) => e.key === 'Escape' && setFocusedId(null);
+    if (!modalSlot) return undefined;
+    const onKey = (e) => e.key === 'Escape' && setModalSlot(null);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [focusedId]);
-
-  const toggleFocus = (id) => setFocusedId((prev) => (prev === id ? null : id));
+  }, [modalSlot]);
 
   const resolvedBlocks = useMemo(() => {
     const list = Array.isArray(blocks) ? [...blocks] : [];
@@ -490,7 +576,6 @@ export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
       return list;
     }
 
-    // Caso ainda não haja um ImageMarquee populado nos blocos salvos, injeta a faixa de artes ANTES do primeiro Vídeo Horizontal
     const fallbackImages = extractMarqueeImagesFromDesigns(fallbackDesigns);
     if (fallbackImages.length === 0) return list;
 
@@ -518,11 +603,10 @@ export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
       {resolvedBlocks.map((block) => {
         if (block.type === BLOCK_TYPES.VERTICAL_GRID) {
           return (
-            <VerticalFacadeGrid
+            <VerticalPinnedGrid
               key={block.id}
               block={block}
-              focusedId={focusedId}
-              onToggleFocus={toggleFocus}
+              onSelectModal={(slot) => setModalSlot(slot)}
             />
           );
         }
@@ -532,15 +616,13 @@ export const VideoBlocksShowcase = ({ blocks = [], fallbackDesigns = [] }) => {
         return <HorizontalFacadeBlock key={block.id} block={block} />;
       })}
 
-      {/* Dimmer de foco para os vídeos verticais */}
+      {/* Modal Fullscreen (z-[9999]) com áudio ativado (mute=0) e controles visíveis */}
       <AnimatePresence>
-        {focusedId && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setFocusedId(null)}
-            className="fixed inset-0 z-40 bg-[#111115]/60 backdrop-blur-[3px]"
+        {modalSlot && (
+          <VerticalVideoModal
+            key={modalSlot.id}
+            slot={modalSlot}
+            onClose={() => setModalSlot(null)}
           />
         )}
       </AnimatePresence>
